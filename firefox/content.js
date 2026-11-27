@@ -78,6 +78,25 @@
     }
     return svg;
   }
+
+  // Circular arrow with the number of seconds inside (skip back / forward).
+  function skipIcon(dir, secs) {
+    const svg = icon(dir < 0
+      ? ['M4.5 12a7.5 7.5 0 1 0 2.2-5.3', 'M6.5 2.8v4h4']
+      : ['M19.5 12a7.5 7.5 0 1 1-2.2-5.3', 'M17.5 2.8v4h-4']);
+    const txt = document.createElementNS(SVG_NS, 'text');
+    txt.setAttribute('x', '12');
+    txt.setAttribute('y', '15.6');
+    txt.setAttribute('text-anchor', 'middle');
+    txt.setAttribute('fill', 'currentColor');
+    txt.setAttribute('stroke', 'none');
+    txt.setAttribute('font-size', '9.5');
+    txt.setAttribute('font-weight', '700');
+    txt.setAttribute('font-family', 'system-ui, sans-serif');
+    txt.textContent = String(secs);
+    svg.append(txt);
+    return svg;
+  }
   const ICONS = {
     expand: ['M4 9V4h5', 'M20 9V4h-5', 'M4 15v5h5', 'M20 15v5h-5'],
     prev: ['M15 5l-7 7 7 7'],
@@ -98,6 +117,8 @@
     const p = (n) => String(n).padStart(2, '0');
     return hh ? `${hh}:${p(mm)}:${p(ss)}` : `${mm}:${p(ss)}`;
   }
+
+  const SKIP_SECS = 5;   // seek step for the ±5 s buttons and J / L keys
 
   // Put an element in the browser's top layer when supported, so it sits above
   // any z-index, transform or modal the page may use. Calling it again on an
@@ -277,6 +298,24 @@
     .label{padding:0 6px;font-variant-numeric:tabular-nums;opacity:.85;min-width:44px;text-align:center}
     .dims{opacity:.55;font-weight:400}
     .time{min-width:96px}
+    .timeline{position:absolute;left:50%;bottom:70px;transform:translateX(-50%);box-sizing:border-box;
+      width:min(960px,calc(100% - 32px));padding:9px 14px;background:rgba(24,24,27,.82);
+      border:1px solid rgba(255,255,255,.08);border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.4);
+      backdrop-filter:blur(10px);transition:opacity .25s ease;cursor:pointer;touch-action:none;outline:none}
+    .timeline:focus-visible{outline:2px solid #7aa7ff;outline-offset:1px}
+    .root.idle .timeline{opacity:0;pointer-events:none}
+    .track{position:relative;height:4px;border-radius:2px;background:rgba(255,255,255,.18);transition:height .1s ease}
+    .timeline:hover .track,.timeline.scrubbing .track{height:6px}
+    .buffered,.progress{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;pointer-events:none}
+    .buffered{background:rgba(255,255,255,.32)}
+    .progress{background:#7aa7ff}
+    .thumb{position:absolute;top:50%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:#fff;
+      box-shadow:0 1px 4px rgba(0,0,0,.5);transform:scale(0);transition:transform .1s ease;pointer-events:none}
+    .timeline:hover .thumb,.timeline.scrubbing .thumb,.timeline:focus-visible .thumb{transform:scale(1)}
+    .tip{position:absolute;bottom:26px;left:0;transform:translateX(-50%);padding:4px 7px;border-radius:6px;
+      background:rgba(0,0,0,.88);font:600 12px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;
+      pointer-events:none;opacity:0;transition:opacity .1s ease}
+    .timeline:hover .tip,.timeline.scrubbing .tip{opacity:1}
     [hidden]{display:none!important}
   `;
 
@@ -292,6 +331,7 @@
       this.token = 0;
       this.drag = null;
       this.idleTimer = 0;
+      this.scrub = null;        // timeline drag in progress
       this.img = null;
       this.video = null;
       this.prevFocus = document.activeElement;
@@ -331,10 +371,21 @@
       this.navEls = [this.btnPrev, this.counter, this.btnNext, this.sepNav];
 
       // Video time controls
-      this.btnPlay = btn(icon(ICONS.play, { fill: true }), `${t('play')} (${t('keySpace')})`, () => this.togglePlay());
+      this.btnBack = btn(skipIcon(-1, SKIP_SECS), `${t('skipBack', [String(SKIP_SECS)])} (J)`, () => this.skip(-SKIP_SECS), 'skip-back');
+      this.btnPlay = btn(icon(ICONS.play, { fill: true }), `${t('play')} (${t('keySpace')})`, () => this.togglePlay(), 'play');
+      this.btnFwd = btn(skipIcon(1, SKIP_SECS), `${t('skipFwd', [String(SKIP_SECS)])} (L)`, () => this.skip(SKIP_SECS), 'skip-fwd');
       this.timeLabel = h('span', { class: 'label time' });
       this.sepVideo = h('span', { class: 'sep' });
-      this.videoEls = [this.btnPlay, this.timeLabel, this.sepVideo];
+      this.videoEls = [this.btnBack, this.btnPlay, this.btnFwd, this.timeLabel, this.sepVideo];
+
+      // Timeline (click or drag to seek)
+      this.buffered = h('div', { class: 'buffered' });
+      this.progress = h('div', { class: 'progress' });
+      this.thumb = h('div', { class: 'thumb' });
+      this.track = h('div', { class: 'track' }, [this.buffered, this.progress, this.thumb]);
+      this.tip = h('div', { class: 'tip' });
+      this.timeline = h('div', { class: 'timeline', role: 'slider', tabindex: '0', hidden: '',
+        'aria-label': t('seek'), 'aria-valuemin': '0' }, [this.track, this.tip]);
 
       this.zoomLabel = h('span', { class: 'label' });
       this.dims = h('span', { class: 'label dims' });
@@ -354,7 +405,7 @@
       ]);
 
       this.root = h('div', { class: 'root', tabindex: '-1', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('extName') },
-        [this.stage, this.spinner, this.error, this.bar]);
+        [this.stage, this.spinner, this.error, this.timeline, this.bar]);
       shadow.append(style, this.root);
 
       raiseTopLayer(bdHost);
@@ -385,6 +436,9 @@
       this.root.addEventListener('mousemove', () => this.wake());
       this.bar.addEventListener('mouseenter', () => { this.overBar = true; this.wake(); });
       this.bar.addEventListener('mouseleave', () => { this.overBar = false; this.wake(); });
+      this.timeline.addEventListener('mouseenter', () => { this.overBar = true; this.wake(); });
+      this.timeline.addEventListener('mouseleave', () => { this.overBar = false; this.wake(); });
+      this.bindTimeline();
 
       this.stage.addEventListener('wheel', (e) => {
         e.preventDefault();
@@ -444,8 +498,21 @@
           else if (e.key === ' ') this.step(1);
           else handled = false;
           break;
-        case 'ArrowLeft': case 'PageUp': case 'Backspace': this.step(-1); break;
-        case 'ArrowRight': case 'PageDown': this.step(1); break;
+        case 'j': case 'J':
+          if (this.video) this.skip(-SKIP_SECS); else handled = false;
+          break;
+        case 'l': case 'L':
+          if (this.video) this.skip(SKIP_SECS); else handled = false;
+          break;
+        // Shift + arrows seek the video; plain arrows move through the gallery.
+        case 'ArrowLeft':
+          if (e.shiftKey && this.video) this.skip(-SKIP_SECS); else this.step(-1);
+          break;
+        case 'ArrowRight':
+          if (e.shiftKey && this.video) this.skip(SKIP_SECS); else this.step(1);
+          break;
+        case 'PageUp': case 'Backspace': this.step(-1); break;
+        case 'PageDown': this.step(1); break;
         case 'Home': this.go(0); break;
         case 'End': this.go(this.items.length - 1); break;
         case 'ArrowUp': this.pan(0, this.stageH() * PAN); break;
@@ -468,7 +535,7 @@
       this.root.classList.remove('idle');
       clearTimeout(this.idleTimer);
       this.idleTimer = setTimeout(() => {
-        if (!this.overBar && !this.drag) this.root.classList.add('idle');
+        if (!this.overBar && !this.drag && !this.scrub) this.root.classList.add('idle');
       }, 2500);
     }
 
@@ -577,7 +644,7 @@
       this.videoListeners = [
         ['loadedmetadata', onSize], ['resize', onSize],
         ['play', onPlayState], ['pause', onPlayState], ['playing', onPlayState], ['ended', onPlayState],
-        ['timeupdate', onTime], ['durationchange', onTime], ['seeked', onTime],
+        ['timeupdate', onTime], ['durationchange', onTime], ['seeked', onTime], ['progress', onTime],
         ['error', onError]
       ];
       for (const [type, fn] of this.videoListeners) v.addEventListener(type, fn);
@@ -621,6 +688,9 @@
       const v = this.video;
       if (!v) return;
       this.video = null;
+      this.scrub = null;
+      this.timeline.classList.remove('scrubbing');
+      this.timeline.hidden = true;
       clearInterval(this.goneTimer);
       if (this.videoObserver) { this.videoObserver.disconnect(); this.videoObserver = null; }
       for (const [type, fn] of this.videoListeners || []) v.removeEventListener(type, fn);
@@ -659,9 +729,127 @@
       const v = this.video;
       if (!v) return;
       const d = v.duration;
+      const cur = this.scrub ? this.scrub.time : v.currentTime;
       this.timeLabel.textContent = d === Infinity
-        ? `${fmtTime(v.currentTime)} · ${t('live')}`
-        : `${fmtTime(v.currentTime)} / ${fmtTime(d)}`;
+        ? `${fmtTime(cur)} · ${t('live')}`
+        : `${fmtTime(cur)} / ${fmtTime(d)}`;
+      this.updateTimeline(cur);
+    }
+
+    /* ---------- seeking ---------- */
+    // Seekable span of the video: [0, duration] for normal files, the
+    // seekable window for live streams with a rewind buffer (DVR); null when
+    // the video cannot be seeked (yet).
+    seekRange() {
+      const v = this.video;
+      if (!v) return null;
+      const d = v.duration;
+      if (Number.isFinite(d) && d > 0) return { start: 0, end: d };
+      try {
+        const sr = v.seekable;
+        if (sr && sr.length) {
+          const start = sr.start(0), end = sr.end(sr.length - 1);
+          if (Number.isFinite(end) && end > start) return { start, end };
+        }
+      } catch (_) { /* ignore */ }
+      return null;
+    }
+
+    seekTo(time) {
+      const v = this.video, r = this.seekRange();
+      if (!v || !r) return;
+      time = clamp(time, r.start, r.end);
+      try { v.currentTime = time; } catch (_) { return; }
+      this.updateTime();
+    }
+
+    skip(delta) {
+      const v = this.video;
+      if (!v) return;
+      this.seekTo((this.scrub ? this.scrub.time : v.currentTime) + delta);
+      this.wake();
+    }
+
+    updateTimeline(cur) {
+      const r = this.seekRange();
+      this.timeline.hidden = !r;
+      this.btnBack.disabled = this.btnFwd.disabled = !r;
+      if (!r) return;
+      const span = r.end - r.start;
+      const frac = clamp((cur - r.start) / span, 0, 1);
+      const pct = `${frac * 100}%`;
+      this.progress.style.width = pct;
+      this.thumb.style.left = pct;
+      // Buffered: the range that contains the current position.
+      let bEnd = 0;
+      try {
+        const b = this.video.buffered;
+        for (let i = 0; i < b.length; i++) {
+          if (b.start(i) <= cur + 0.5 && b.end(i) >= cur) { bEnd = b.end(i); break; }
+        }
+      } catch (_) { /* ignore */ }
+      this.buffered.style.width = `${clamp((bEnd - r.start) / span, 0, 1) * 100}%`;
+      this.timeline.setAttribute('aria-valuemin', String(Math.floor(r.start)));
+      this.timeline.setAttribute('aria-valuemax', String(Math.floor(r.end)));
+      this.timeline.setAttribute('aria-valuenow', String(Math.floor(cur)));
+      this.timeline.setAttribute('aria-valuetext', `${fmtTime(cur)} / ${fmtTime(r.end)}`);
+    }
+
+    // Time under a pointer x coordinate, or null when not seekable.
+    timeAtX(clientX) {
+      const r = this.seekRange();
+      if (!r) return null;
+      const tr = this.track.getBoundingClientRect();
+      if (!tr.width) return null;
+      return r.start + clamp((clientX - tr.left) / tr.width, 0, 1) * (r.end - r.start);
+    }
+
+    showTip(clientX) {
+      const time = this.timeAtX(clientX);
+      if (time === null) return;
+      const r = this.seekRange();
+      this.tip.textContent = fmtTime(r.start ? time - r.end : time);   // live: offset from the live edge
+      const tl = this.timeline.getBoundingClientRect(), tr = this.track.getBoundingClientRect();
+      const half = (this.tip.offsetWidth || 40) / 2;
+      const x = clamp(clientX, tr.left, tr.right) - tl.left;
+      this.tip.style.left = `${clamp(x, half, tl.width - half)}px`;
+    }
+
+    bindTimeline() {
+      const tl = this.timeline;
+      tl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || !this.video) return;
+        const time = this.timeAtX(e.clientX);
+        if (time === null) return;
+        e.preventDefault();
+        this.scrub = { id: e.pointerId, time };
+        try { tl.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+        tl.classList.add('scrubbing');
+        this.showTip(e.clientX);
+        this.seekTo(time);
+      });
+      tl.addEventListener('pointermove', (e) => {
+        this.showTip(e.clientX);
+        const sc = this.scrub;
+        if (!sc || e.pointerId !== sc.id) return;
+        const time = this.timeAtX(e.clientX);
+        if (time === null) return;
+        sc.time = time;
+        this.seekTo(time);
+      });
+      const end = (e) => {
+        const sc = this.scrub;
+        if (!sc || e.pointerId !== sc.id) return;
+        this.scrub = null;
+        tl.classList.remove('scrubbing');
+        this.updateTime();
+        this.wake();
+      };
+      tl.addEventListener('pointerup', end);
+      tl.addEventListener('pointercancel', end);
+      tl.addEventListener('lostpointercapture', end);
+      // Clicks on the timeline must not reach the stage (close / play toggle).
+      tl.addEventListener('click', (e) => e.stopPropagation());
     }
 
     preloadNeighbours() {
@@ -754,6 +942,7 @@
       const item = this.items[this.index];
       for (const el of this.navEls) el.hidden = n < 2;
       for (const el of this.videoEls) el.hidden = item.kind !== 'video';
+      if (item.kind !== 'video') this.timeline.hidden = true;
       this.btnPrev.disabled = this.index <= 0;
       this.btnNext.disabled = this.index >= n - 1;
       this.counter.textContent = `${this.index + 1} / ${n}`;
@@ -1074,8 +1263,8 @@
     postToFrame(frame, { op: 'open-at', x, y });
   }
 
-  const keyEvent = (key) => ({
-    key, isComposing: false, ctrlKey: false, metaKey: false, altKey: false,
+  const keyEvent = (key, shiftKey = false) => ({
+    key, shiftKey, isComposing: false, ctrlKey: false, metaKey: false, altKey: false,
     preventDefault() {}, stopImmediatePropagation() {}
   });
 
@@ -1096,7 +1285,7 @@
           if (!openAuto({ x: Number(d.x), y: Number(d.y) })) notify('noMedia');
           break;
         case 'key':
-          if (viewer) viewer.key(keyEvent(String(d.key)));
+          if (viewer) viewer.key(keyEvent(String(d.key), d.shift === true));
           else if (expandedFrame) postToFrame(expandedFrame, d);
           break;
         case 'close':
@@ -1129,12 +1318,13 @@
   // While a child iframe fills this frame, keyboard focus may still be here
   // (e.g. the viewer was opened with the shortcut): forward viewer keys.
   const FORWARD_KEYS = new Set(['Escape', ' ', 'k', 'K', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
-    'PageUp', 'PageDown', 'Home', 'End', '+', '=', '-', '_', '0', '1', 'f', 'F', 'o', 'O', 'Backspace']);
+    'PageUp', 'PageDown', 'Home', 'End', '+', '=', '-', '_', '0', '1', 'f', 'F', 'o', 'O', 'Backspace',
+    'j', 'J', 'l', 'L']);
   window.addEventListener('keydown', (e) => {
     if (!expandedFrame || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !FORWARD_KEYS.has(e.key)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    postToFrame(expandedFrame, { op: 'key', key: e.key });
+    postToFrame(expandedFrame, { op: 'key', key: e.key, shift: e.shiftKey });
   }, true);
 
   /* ------------------------------------------------------------------ */

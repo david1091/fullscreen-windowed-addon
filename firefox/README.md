@@ -1,4 +1,4 @@
-# Fullscreen Windowed — Firefox (v0.3.0)
+# Fullscreen Windowed — Firefox (v0.4.0)
 
 Shows any image, GIF or video filling **the whole browser window**, not the monitor.
 
@@ -21,13 +21,15 @@ A temporary add-on is removed when Firefox closes. For a permanent install, sign
 |---|---|
 | Previous / next media on the page | ← → (or the buttons) |
 | Play / pause video | Space, K, click on the video, or the ▶/❚❚ button |
+| Skip 5 s back / forward | J / L, Shift+← / Shift+→, or the ⟲5 / ⟳5 buttons |
+| Seek to any point | Click or drag the timeline above the toolbar (hover shows the time) |
 | Zoom | Mouse wheel, + / − |
 | Fit to window / actual size | 0 / 1, or double-click |
 | Pan enlarged media | Drag, ↑ ↓ |
 | Open the original in a new tab | O (not available for streamed `blob:` videos) |
 | Close | Esc or click the background |
 
-For videos, the toolbar shows elapsed / total time (or LIVE for live streams). The toolbar and cursor auto-hide after 2.5 s without mouse movement.
+For videos, the toolbar shows elapsed / total time (or LIVE for live streams) and a timeline with played and buffered progress. Live streams with a rewind buffer can be seeked within it (the hover time is shown as an offset from the live edge); the timeline is hidden when the video can't be seeked. The toolbar and cursor auto-hide after 2.5 s without mouse movement.
 
 ## Options
 `about:addons` → Fullscreen Windowed → Options: floating button, minimum media size, upscale small media, crisp (pixel-art) scaling for images, background opacity.
@@ -57,6 +59,7 @@ UI languages: English (default) and Spanish.
 - If a site hides or removes a video while it is in the viewer, the viewer closes with a message instead of showing an empty screen.
 
 ## Changelog
+- **0.4.0** — Video timeline (click or drag to seek, hover time preview, buffered progress, live DVR window); ±5 s skip buttons and J / L / Shift+arrow shortcuts (also forwarded into iframes).
 - **0.3.0** — Iframe support (nested and cross-origin embedded players: Vimeo, YouTube embeds, video hosts); image behind a player iframe no longer picked; YouTube hover previews ignored; viewer closes with a message if the site removes the video.
 - **0.2.0** — Video support (hover button, context menu, shortcut, gallery navigation mixing images and videos); play/pause button, Space/K and click-to-toggle; elapsed/total time display.
 - **0.1.1** — Fix floating button appearing at a fixed spot outside the image and not hiding; detect images under deeper overlay stacks (Instagram); listen for mouse moves on `window` (capture) so pages that stop propagation don't block it.

@@ -69,7 +69,7 @@
     "message": "Saved"
   },
   "optKeys": {
-    "message": "Viewer shortcuts: ← → navigate · Space / K play or pause video · wheel / + − zoom · 0 fit · 1 actual size · drag to pan · double-click toggles zoom · O open original · Esc close"
+    "message": "Viewer shortcuts: ← → navigate · Space / K play or pause video · J / L or Shift+← → skip 5 s back / forward · click or drag the timeline to seek · wheel / + − zoom · 0 fit · 1 actual size · drag to pan · double-click toggles zoom · O open original · Esc close"
   },
   "menuVideo": {
     "message": "View video window-fullscreen"
@@ -91,5 +91,24 @@
   },
   "videoGone": {
     "message": "The video is no longer available (it was a preview or the site removed it)."
+  },
+  "skipBack": {
+    "message": "Back $SECS$ s",
+    "placeholders": {
+      "secs": {
+        "content": "$1"
+      }
+    }
+  },
+  "skipFwd": {
+    "message": "Forward $SECS$ s",
+    "placeholders": {
+      "secs": {
+        "content": "$1"
+      }
+    }
+  },
+  "seek": {
+    "message": "Video timeline"
   }
 }

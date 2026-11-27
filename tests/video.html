@@ -32,7 +32,7 @@ window.onload = async () => {
   log(`win=${innerWidth}x${innerHeight}`);
   log('in viewer: '+R(v)+' popoverOpen='+v.matches(':popover-open')+' paused='+v.paused);
   log('top element at center: '+document.elementFromPoint(640,300).localName);
-  const btnTitle=()=>sr.querySelector('.time').previousElementSibling.title;
+  const btnTitle=()=>sr.querySelector('button.play').title;
   log('time='+sr.querySelector('.time').textContent+' btn='+btnTitle());
   key(' '); await wait(1200);
   log('after Space: paused='+v.paused+' time='+sr.querySelector('.time').textContent+' btn='+btnTitle());
@@ -41,12 +41,34 @@ window.onload = async () => {
   st.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,button:0,clientX:640,clientY:300,bubbles:true}));
   st.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,button:0,clientX:640,clientY:300,bubbles:true})); await wait(100);
   log('after click: paused='+v.paused+' btn='+btnTitle());
+  // timeline + skip buttons
+  const tl=sr.querySelector('.timeline'), track=sr.querySelector('.track');
+  log('timeline: hidden='+tl.hidden+' valuemax='+tl.getAttribute('aria-valuemax')+' buttons='+[...sr.querySelectorAll('.bar button')].slice(0,3).map(b=>b.className).join(','));
+  const tr=track.getBoundingClientRect();
+  const at=f=>tr.left+tr.width*f, ty=tr.top+tr.height/2;
+  tl.dispatchEvent(new PointerEvent('pointerdown',{pointerId:2,button:0,clientX:at(0.5),clientY:ty,bubbles:true}));
+  tl.dispatchEvent(new PointerEvent('pointerup',{pointerId:2,button:0,clientX:at(0.5),clientY:ty,bubbles:true})); await wait(200);
+  log('click timeline 50%: t='+v.currentTime.toFixed(2)+' progress='+sr.querySelector('.progress').style.width+' viewerOpen='+!!document.querySelector('fsw-viewer'));
+  tl.dispatchEvent(new PointerEvent('pointerdown',{pointerId:3,button:0,clientX:at(0.1),clientY:ty,bubbles:true}));
+  tl.dispatchEvent(new PointerEvent('pointermove',{pointerId:3,button:0,clientX:at(0.25),clientY:ty,bubbles:true}));
+  tl.dispatchEvent(new PointerEvent('pointermove',{pointerId:3,button:0,clientX:at(0.8),clientY:ty,bubbles:true}));
+  tl.dispatchEvent(new PointerEvent('pointerup',{pointerId:3,button:0,clientX:at(0.8),clientY:ty,bubbles:true})); await wait(200);
+  log('drag timeline to 80%: t='+v.currentTime.toFixed(2)+' tip='+sr.querySelector('.tip').textContent);
+  v.currentTime=3; await wait(150);
+  sr.querySelector('button.skip-back').click(); await wait(150); log('-5s button from 3: t='+v.currentTime.toFixed(2));
+  sr.querySelector('button.skip-fwd').click(); await wait(150); log('+5s button: t='+v.currentTime.toFixed(2));
+  key('j'); await wait(150); log('J: t='+v.currentTime.toFixed(2));
+  key('L'); await wait(150); log('L: t='+v.currentTime.toFixed(2));
+  window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',shiftKey:true})); await wait(150);
+  log('Shift+Left: t='+v.currentTime.toFixed(2)+' stillVideo='+!sr.querySelector('.time').hidden);
+  sr.querySelector('button.skip-fwd').click(); sr.querySelector('button.skip-fwd').click(); await wait(150);
+  log('+10s (clamped to end): t='+v.currentTime.toFixed(2)+' dur='+v.duration.toFixed(2));
   // site rewrites style attribute
   v.setAttribute('style','width:10px;height:10px'); await wait(50);
   log('after site restyle: '+R(v));
   key('+'); await wait(50); log('zoom+: '+R(v)+' zoom='+sr.querySelectorAll('.label')[3].textContent);
   key('ArrowLeft'); await wait(300);
-  log('prev item -> video restored: '+R(v)+' attr='+v.hasAttribute('data-fsw-video')+' popover='+v.getAttribute('popover')+' videoCtlHidden='+sr.querySelector('.time').hidden);
+  log('prev item -> video restored: '+R(v)+' attr='+v.hasAttribute('data-fsw-video')+' popover='+v.getAttribute('popover')+' videoCtlHidden='+sr.querySelector('.time').hidden+' timelineHidden='+sr.querySelector('.timeline').hidden);
   key('ArrowRight'); await wait(300); log('back to video: '+R(v));
   key('Escape'); await wait(100);
   log('closed: '+R(v)+' style='+v.getAttribute('style')+' popover='+v.getAttribute('popover')+' viewer='+!!document.querySelector('fsw-viewer'));

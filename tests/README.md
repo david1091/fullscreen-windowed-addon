@@ -21,7 +21,7 @@ google-chrome --headless=new --allow-file-access-from-files --autoplay-policy=no
 |---|---|
 | `test.html` | Image viewer: window-sized overlay, GIF upscaling, navigation, actual size, close, auto-open |
 | `hover.html` | Floating button position/hiding (DuckDuckGo-like grid, Instagram-like overlays, `stopPropagation` pages) |
-| `video.html` | Video viewer: top-layer promotion inside a transformed/clipped container, play/pause (Space, click), time label, player restyling, gallery, restore on close |
+| `video.html` | Video viewer: top-layer promotion inside a transformed/clipped container, play/pause (Space, click), time label, timeline click/drag seek, ±5 s buttons and J / L / Shift+← keys, player restyling, gallery, restore on close |
 
 ## Multi-origin pages (iframes)
 

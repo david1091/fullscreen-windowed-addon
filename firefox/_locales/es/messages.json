@@ -69,7 +69,7 @@
     "message": "Guardado"
   },
   "optKeys": {
-    "message": "Atajos en el visor: ← → navegar · Espacio / K reproducir o pausar vídeo · rueda / + − zoom · 0 ajustar · 1 tamaño real · arrastrar para mover · doble clic alterna zoom · O abrir original · Esc cerrar"
+    "message": "Atajos en el visor: ← → navegar · Espacio / K reproducir o pausar vídeo · J / L o Mayús+← → retroceder / avanzar 5 s · pulsa o arrastra la línea de tiempo para saltar · rueda / + − zoom · 0 ajustar · 1 tamaño real · arrastrar para mover · doble clic alterna zoom · O abrir original · Esc cerrar"
   },
   "menuVideo": {
     "message": "Ver vídeo a pantalla de ventana"
@@ -91,5 +91,24 @@
   },
   "videoGone": {
     "message": "El vídeo ya no está disponible (era una vista previa o la web lo ha retirado)."
+  },
+  "skipBack": {
+    "message": "Retroceder $SECS$ s",
+    "placeholders": {
+      "secs": {
+        "content": "$1"
+      }
+    }
+  },
+  "skipFwd": {
+    "message": "Avanzar $SECS$ s",
+    "placeholders": {
+      "secs": {
+        "content": "$1"
+      }
+    }
+  },
+  "seek": {
+    "message": "Línea de tiempo del vídeo"
   }
 }
