@@ -1,0 +1,50 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<script>
+const _as = Element.prototype.attachShadow;
+Element.prototype.attachShadow = function(o){ return _as.call(this,{...o,mode:'open'}); };
+let listener;
+window.browser = {
+  i18n:{getMessage:k=>k},
+  storage:{local:{get:async d=>d}, onChanged:{addListener(){}}},
+  runtime:{onMessage:{addListener(f){listener=f}}}
+};
+</script></head>
+<body style="margin:0">
+<div style="position:relative;transform:translateZ(0);z-index:5">
+<img id="a" src="big.png" style="width:400px">
+<img id="b" src="small.gif">
+<img src="big.png" style="width:20px">
+</div>
+<script src="../firefox/content.js"></script>
+<script>
+const out=[]; const log=s=>out.push(s);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+window.onload = async () => {
+  try {
+  const url = document.getElementById('b').currentSrc;
+  listener({type:'fsw-open-url', url}, {}, ()=>{});
+  await wait(300);
+  const host=document.querySelector('fsw-viewer'); const sr=host.shadowRoot;
+  log('popoverOpen='+host.matches(':popover-open'));
+  const r=host.getBoundingClientRect(); log(`host=${r.width}x${r.height} win=${innerWidth}x${innerHeight}`);
+  const img=sr.querySelector('img.media'); const ir=img.getBoundingClientRect();
+  log(`gif rect=${Math.round(ir.left)},${Math.round(ir.top)} ${Math.round(ir.width)}x${Math.round(ir.height)}`);
+  log('counter='+sr.querySelector('.label.nav').textContent+' zoom='+sr.querySelectorAll('.label')[1].textContent);
+  window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));
+  await wait(300);
+  const img2=sr.querySelector('img.media'); const r2=img2.getBoundingClientRect();
+  log(`after prev: src=${img2.src.split('/').pop()} rect=${Math.round(r2.left)},${Math.round(r2.top)} ${Math.round(r2.width)}x${Math.round(r2.height)}`);
+  window.dispatchEvent(new KeyboardEvent('keydown',{key:'1'}));
+  await wait(50);
+  log('after 1: zoom='+sr.querySelectorAll('.label')[1].textContent+' canPan='+sr.querySelector('.stage').classList.contains('can-pan'));
+  window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+  await wait(50);
+  log('closed='+!document.querySelector('fsw-viewer'));
+  // auto open: largest visible
+  listener({type:'fsw-open-auto'},{},()=>{});
+  await wait(200);
+  log('auto src='+document.querySelector('fsw-viewer').shadowRoot.querySelector('img.media').src.split('/').pop());
+  } catch(e){ log('ERR '+e.stack); }
+  const pre=document.createElement('pre'); pre.id='result'; pre.textContent=out.join('\n'); document.body.append(pre);
+};
+</script></body></html>

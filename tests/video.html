@@ -1,0 +1,56 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<script>
+const _as = Element.prototype.attachShadow;
+Element.prototype.attachShadow = function(o){ return _as.call(this,{...o,mode:'open'}); };
+window.requestAnimationFrame = cb => setTimeout(cb, 16);
+let listener;
+window.browser = { i18n:{getMessage:k=>k}, storage:{local:{get:async d=>d}, onChanged:{addListener(){}}}, runtime:{onMessage:{addListener(f){listener=f}}} };
+</script>
+<link rel="stylesheet" href="../firefox/content.css">
+<style>body{margin:0;padding:40px} .player{position:relative;width:480px;height:270px;overflow:hidden;transform:translateZ(0);border-radius:12px}
+ .player video{width:100%;height:100%} .ov{position:absolute;inset:0}</style></head>
+<body>
+<img src="big.png" style="width:200px">
+<div class="player"><video id="v" src="clip.webm" muted loop playsinline style="background:red"></video>
+  <div class="ov"><div class="ov"><div class="ov"></div></div></div></div>
+<script src="../firefox/content.js"></script>
+<script>
+const out=[]; const log=s=>out.push(s); const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const R=el=>{const r=el.getBoundingClientRect();return `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`};
+const key=k=>window.dispatchEvent(new KeyboardEvent('keydown',{key:k}));
+window.onload = async () => {
+ try {
+  const v=document.getElementById('v'); await wait(300);
+  log('before: '+R(v)+' style='+v.getAttribute('style'));
+  const vr=v.getBoundingClientRect();
+  // hover detection through overlays
+  const x=vr.left+200,y=vr.top+100;
+  document.elementFromPoint(x,y).dispatchEvent(new MouseEvent('mousemove',{clientX:x,clientY:y,bubbles:true})); await wait(80);
+  const hh=document.querySelector('fsw-hover'); log('hover button: '+(hh?getComputedStyle(hh).display+' at '+R(hh):'none'));
+  listener({type:'fsw-open-auto'},{},()=>{}); await wait(300);
+  const host=document.querySelector('fsw-viewer'), sr=host.shadowRoot;
+  log(`win=${innerWidth}x${innerHeight}`);
+  log('in viewer: '+R(v)+' popoverOpen='+v.matches(':popover-open')+' paused='+v.paused);
+  log('top element at center: '+document.elementFromPoint(640,300).localName);
+  const btnTitle=()=>sr.querySelector('.time').previousElementSibling.title;
+  log('time='+sr.querySelector('.time').textContent+' btn='+btnTitle());
+  key(' '); await wait(1200);
+  log('after Space: paused='+v.paused+' time='+sr.querySelector('.time').textContent+' btn='+btnTitle());
+  // click on the video pauses
+  const st=sr.querySelector('.stage');
+  st.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,button:0,clientX:640,clientY:300,bubbles:true}));
+  st.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,button:0,clientX:640,clientY:300,bubbles:true})); await wait(100);
+  log('after click: paused='+v.paused+' btn='+btnTitle());
+  // site rewrites style attribute
+  v.setAttribute('style','width:10px;height:10px'); await wait(50);
+  log('after site restyle: '+R(v));
+  key('+'); await wait(50); log('zoom+: '+R(v)+' zoom='+sr.querySelectorAll('.label')[3].textContent);
+  key('ArrowLeft'); await wait(300);
+  log('prev item -> video restored: '+R(v)+' attr='+v.hasAttribute('data-fsw-video')+' popover='+v.getAttribute('popover')+' videoCtlHidden='+sr.querySelector('.time').hidden);
+  key('ArrowRight'); await wait(300); log('back to video: '+R(v));
+  key('Escape'); await wait(100);
+  log('closed: '+R(v)+' style='+v.getAttribute('style')+' popover='+v.getAttribute('popover')+' viewer='+!!document.querySelector('fsw-viewer'));
+ } catch(e){ log('ERR '+e.stack); }
+ const pre=document.createElement('pre'); pre.id='result'; pre.textContent=out.join('\n'); document.body.append(pre);
+};
+</script></body></html>

@@ -1,0 +1,95 @@
+{
+  "extName": {
+    "message": "Fullscreen Windowed"
+  },
+  "extDescription": {
+    "message": "Muestra imágenes, GIFs y vídeos a pantalla completa dentro de la ventana del navegador, sin ocupar todo el monitor."
+  },
+  "actionTitle": {
+    "message": "Ver a pantalla de ventana (Alt+Mayús+F)"
+  },
+  "cmdOpen": {
+    "message": "Abrir/cerrar el visor con la imagen o el vídeo bajo el cursor"
+  },
+  "menuImage": {
+    "message": "Ver imagen a pantalla de ventana"
+  },
+  "menuPage": {
+    "message": "Abrir visor multimedia de la página"
+  },
+  "hoverTitle": {
+    "message": "Ver a pantalla de ventana"
+  },
+  "prev": {
+    "message": "Anterior"
+  },
+  "next": {
+    "message": "Siguiente"
+  },
+  "zoomIn": {
+    "message": "Acercar"
+  },
+  "zoomOut": {
+    "message": "Alejar"
+  },
+  "fit": {
+    "message": "Ajustar a la ventana"
+  },
+  "actual": {
+    "message": "Tamaño real"
+  },
+  "openTab": {
+    "message": "Abrir original en pestaña nueva"
+  },
+  "close": {
+    "message": "Cerrar"
+  },
+  "loadError": {
+    "message": "No se pudo cargar la imagen"
+  },
+  "optTitle": {
+    "message": "Opciones de Fullscreen Windowed"
+  },
+  "optHover": {
+    "message": "Mostrar botón flotante al pasar el ratón sobre una imagen"
+  },
+  "optMinSize": {
+    "message": "Tamaño mínimo de imagen o vídeo (px)"
+  },
+  "optUpscale": {
+    "message": "Ampliar imágenes y vídeos pequeños hasta llenar la ventana"
+  },
+  "optPixelated": {
+    "message": "Escalado nítido al ampliar (ideal para pixel art y GIFs pequeños)"
+  },
+  "optBg": {
+    "message": "Opacidad del fondo (%)"
+  },
+  "optSaved": {
+    "message": "Guardado"
+  },
+  "optKeys": {
+    "message": "Atajos en el visor: ← → navegar · Espacio / K reproducir o pausar vídeo · rueda / + − zoom · 0 ajustar · 1 tamaño real · arrastrar para mover · doble clic alterna zoom · O abrir original · Esc cerrar"
+  },
+  "menuVideo": {
+    "message": "Ver vídeo a pantalla de ventana"
+  },
+  "play": {
+    "message": "Reproducir"
+  },
+  "pause": {
+    "message": "Pausar"
+  },
+  "keySpace": {
+    "message": "Espacio"
+  },
+  "live": {
+    "message": "EN DIRECTO"
+  },
+  "noMedia": {
+    "message": "No se encontraron imágenes ni vídeos en esta página"
+  },
+  "videoGone": {
+    "message": "El vídeo ya no está disponible (era una vista previa o la web lo ha retirado)."
+  }
+}

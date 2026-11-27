@@ -1,0 +1,95 @@
+{
+  "extName": {
+    "message": "Fullscreen Windowed"
+  },
+  "extDescription": {
+    "message": "Shows images, GIFs and videos full screen inside the browser window, without taking over the whole monitor."
+  },
+  "actionTitle": {
+    "message": "View window-fullscreen (Alt+Shift+F)"
+  },
+  "cmdOpen": {
+    "message": "Open/close the viewer with the image or video under the cursor"
+  },
+  "menuImage": {
+    "message": "View image window-fullscreen"
+  },
+  "menuPage": {
+    "message": "Open page media viewer"
+  },
+  "hoverTitle": {
+    "message": "View window-fullscreen"
+  },
+  "prev": {
+    "message": "Previous"
+  },
+  "next": {
+    "message": "Next"
+  },
+  "zoomIn": {
+    "message": "Zoom in"
+  },
+  "zoomOut": {
+    "message": "Zoom out"
+  },
+  "fit": {
+    "message": "Fit to window"
+  },
+  "actual": {
+    "message": "Actual size"
+  },
+  "openTab": {
+    "message": "Open original in new tab"
+  },
+  "close": {
+    "message": "Close"
+  },
+  "loadError": {
+    "message": "Could not load the image"
+  },
+  "optTitle": {
+    "message": "Fullscreen Windowed options"
+  },
+  "optHover": {
+    "message": "Show a floating button when hovering an image"
+  },
+  "optMinSize": {
+    "message": "Minimum image or video size (px)"
+  },
+  "optUpscale": {
+    "message": "Upscale small images and videos to fill the window"
+  },
+  "optPixelated": {
+    "message": "Crisp scaling when enlarging (great for pixel art and small GIFs)"
+  },
+  "optBg": {
+    "message": "Background opacity (%)"
+  },
+  "optSaved": {
+    "message": "Saved"
+  },
+  "optKeys": {
+    "message": "Viewer shortcuts: ← → navigate · Space / K play or pause video · wheel / + − zoom · 0 fit · 1 actual size · drag to pan · double-click toggles zoom · O open original · Esc close"
+  },
+  "menuVideo": {
+    "message": "View video window-fullscreen"
+  },
+  "play": {
+    "message": "Play"
+  },
+  "pause": {
+    "message": "Pause"
+  },
+  "keySpace": {
+    "message": "Space"
+  },
+  "live": {
+    "message": "LIVE"
+  },
+  "noMedia": {
+    "message": "No images or videos found on this page"
+  },
+  "videoGone": {
+    "message": "The video is no longer available (it was a preview or the site removed it)."
+  }
+}

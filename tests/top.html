@@ -1,0 +1,33 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><script src="stub.js"></script>
+<link rel="stylesheet" href="/firefox/content.css">
+<style>body{margin:0;padding:40px} .wrap{position:relative;width:480px;height:270px;transform:translateZ(0);overflow:hidden;border-radius:10px}
+ .wrap img{position:absolute;inset:0;width:100%;height:100%} .wrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style></head>
+<body><div class="wrap"><img src="big.png" alt="thumbnail behind"><iframe id="f" src="http://127.0.0.1:8002/tests/mid.html"></iframe></div>
+<script src="/firefox/content.js"></script>
+<script>
+const out=[]; const log=s=>out.push(s); const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const R=el=>{const r=el.getBoundingClientRect();return `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`};
+const player=()=>frames[0].frames[0];
+function query(){ return new Promise(res=>{ const h=e=>{ if(e.data&&e.data.__test_state){removeEventListener('message',h);res(JSON.stringify(e.data.__test_state));} }; addEventListener('message',h); player().postMessage({__test_query:1},'*'); setTimeout(()=>res('NO REPLY'),1500); }); }
+const key=k=>window.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true}));
+window.onload = async () => { setTimeout(()=>{ if(!document.getElementById('result')){const p=document.createElement('pre');p.id='result';p.textContent='PARTIAL\n'+out.join('\n');document.body.append(p);} }, 9000);
+ try {
+  await wait(800);
+  const f=document.getElementById('f');
+  log(`top win=${innerWidth}x${innerHeight} iframe=${R(f)}`);
+  window.dispatchEvent(new MouseEvent('mousemove',{clientX:250,clientY:150})); await wait(100);
+  const hb=document.querySelector('fsw-hover'); log('top hover button over iframe (thumbnail behind): '+(hb?getComputedStyle(hb).display:'none'));
+  // forged expand request from the player: must be ignored by mid
+  player().postMessage({__test_spoof:1},'*'); await wait(300);
+  log('after forged expand: player state '+await query()+' top iframe='+R(f));
+  // shortcut in top with pointer over the iframe
+  fswListener({type:'fsw-open-auto'},{},()=>{}); await wait(1000);
+  log('after shortcut: top iframe='+R(f)+' expanded='+f.hasAttribute('data-fsw-frame')+' popover='+f.matches(':popover-open'));
+  log('player: '+await query());
+  key(' '); await wait(800); log('after Space in top (forwarded): '+await query());
+  key('Escape'); await wait(600);
+  log('after Esc in top: top iframe='+R(f)+' expanded='+f.hasAttribute('data-fsw-frame')+' player '+await query());
+ } catch(e){ log('ERR '+e.stack); }
+ const pre=document.createElement('pre'); pre.id='result'; pre.textContent=out.join('\n'); document.body.append(pre);
+};
+</script></body></html>

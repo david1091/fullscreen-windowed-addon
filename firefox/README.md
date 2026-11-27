@@ -1,0 +1,63 @@
+# Fullscreen Windowed — Firefox (v0.3.0)
+
+Shows any image, GIF or video filling **the whole browser window**, not the monitor.
+
+## Install (for testing)
+1. Unzip the archive.
+2. Open `about:debugging#/runtime/this-firefox`.
+3. Click **"Load Temporary Add-on…"** and pick `manifest.json` (or **Reload** if already loaded).
+
+A temporary add-on is removed when Firefox closes. For a permanent install, sign it on addons.mozilla.org (it can be uploaded as "unlisted").
+
+## Opening the viewer
+- **Floating button** in the top-right corner of an image or video on hover.
+- **Right-click an image → "View image window-fullscreen"**.
+- **Right-click a video → "View video window-fullscreen"** (only where the site shows Firefox's own menu; on players with a custom menu, such as YouTube, use the floating button or the shortcut).
+- **Right-click the page → "Open page media viewer"** (also detects CSS background images).
+- **Alt+Shift+F** or the **toolbar icon**: opens the media under the cursor (or the largest visible one); toggles the viewer closed if already open.
+
+## Inside the viewer
+| Action | Control |
+|---|---|
+| Previous / next media on the page | ← → (or the buttons) |
+| Play / pause video | Space, K, click on the video, or the ▶/❚❚ button |
+| Zoom | Mouse wheel, + / − |
+| Fit to window / actual size | 0 / 1, or double-click |
+| Pan enlarged media | Drag, ↑ ↓ |
+| Open the original in a new tab | O (not available for streamed `blob:` videos) |
+| Close | Esc or click the background |
+
+For videos, the toolbar shows elapsed / total time (or LIVE for live streams). The toolbar and cursor auto-hide after 2.5 s without mouse movement.
+
+## Options
+`about:addons` → Fullscreen Windowed → Options: floating button, minimum media size, upscale small media, crisp (pixel-art) scaling for images, background opacity.
+
+UI languages: English (default) and Spanish.
+
+## Technical notes
+- Manifest V3 (Firefox 140+). Code uses `browser ?? chrome` so the Chrome port is nearly direct.
+- **Images** are rendered in a new `<img>` inside the viewer (top layer via the Popover API, closed Shadow DOM).
+- **Videos** are not cloned: the page's own `<video>` element is promoted to the top layer with the Popover API. This keeps streaming players (MediaSource / `blob:` URLs: YouTube, Instagram, X…) working and preserves playback position, audio and state. On close it returns to its place with the page's styles untouched.
+  - Top-layer stacking: backdrop host → page `<video>` → viewer host (transparent input stage + toolbar).
+  - Geometry is applied through custom properties (`--fsw-w`, `--fsw-h`, `--fsw-t`) read by `content.css` with `!important`, so players that rewrite the video's inline `width`/`height` can't override it. A `MutationObserver` restores the properties if a player replaces the whole `style` attribute.
+  - Adaptive streams change resolution mid-play; the `resize` event keeps the on-screen size stable.
+  - A paused video moved into the top layer may show an empty frame until the next repaint, so its opacity is nudged for one frame.
+- The floating-button host is styled with explicit `!important` declarations instead of `all: initial !important`, because the latter would pin `left`/`top`/`display` and keep the button from moving or hiding.
+- Animated GIF, WebP and APNG keep animating.
+- **Iframes** (embedded players such as Vimeo, YouTube embeds or third-party video hosts, possibly nested): the content script runs in every frame (`all_frames`, `match_about_blank`).
+  - Media detection treats an `<iframe>` as opaque, so the image *behind* a player iframe is never picked by mistake.
+  - The frame that holds the media opens the viewer in its own viewport and asks its parent to expand it. Each ancestor promotes the `<iframe>` element to the top layer at full viewport size and asks its own parent to do the same, up to the top frame.
+  - Child → parent messages use `postMessage`; the parent identifies the `<iframe>` by `event.source`. An expand request is honoured only if the same random nonce also arrives relayed by the background script (`fsw-auth`), so page scripts or ad iframes cannot make themselves cover the window.
+  - The shortcut / toolbar button is delivered to the top frame, which delegates to the iframe under the pointer (or the largest visible iframe) with translated coordinates. Viewer keys pressed while focus is in an ancestor frame are forwarded down.
+  - Context-menu actions are sent to the frame that was right-clicked.
+
+## Known limitations
+- Thumbnails are images: on YouTube/Instagram grids the video does not exist in the page until it is opened, so only the thumbnail can be shown.
+- YouTube home-page hover previews are ignored (YouTube tears the preview down as soon as the pointer leaves the thumbnail); the thumbnail image is used instead.
+- If a site hides or removes a video while it is in the viewer, the viewer closes with a message instead of showing an empty screen.
+
+## Changelog
+- **0.3.0** — Iframe support (nested and cross-origin embedded players: Vimeo, YouTube embeds, video hosts); image behind a player iframe no longer picked; YouTube hover previews ignored; viewer closes with a message if the site removes the video.
+- **0.2.0** — Video support (hover button, context menu, shortcut, gallery navigation mixing images and videos); play/pause button, Space/K and click-to-toggle; elapsed/total time display.
+- **0.1.1** — Fix floating button appearing at a fixed spot outside the image and not hiding; detect images under deeper overlay stacks (Instagram); listen for mouse moves on `window` (capture) so pages that stop propagation don't block it.
+- **0.1.0** — First version: images and GIFs.

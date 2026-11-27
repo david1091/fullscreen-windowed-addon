@@ -1,0 +1,1170 @@
+/* Fullscreen Windowed — content script
+ * Shows images, GIFs and videos filling the whole browser window (not the monitor).
+ */
+(() => {
+  'use strict';
+  if (window.__fswInjected) return;           // guard against double injection
+  window.__fswInjected = true;
+
+  // The script runs in every frame. Media inside an iframe is shown by the
+  // iframe's own instance, which then asks its ancestors to make the <iframe>
+  // element fill the window (see "Frame bridge").
+  const IS_TOP = window.top === window;
+
+  const api = globalThis.browser ?? globalThis.chrome;
+  const t = (key, subs) => {
+    try { return api.i18n.getMessage(key, subs) || key; } catch (_) { return key; }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* Settings                                                            */
+  /* ------------------------------------------------------------------ */
+  const DEFAULTS = {
+    hoverButton: true,   // floating button over images and videos
+    minSize: 100,        // minimum size (px) for media to be considered
+    upscale: true,       // enlarge small media to fill the window
+    pixelated: false,    // crisp (pixel-art) scaling when enlarging images
+    bgOpacity: 92        // viewer background opacity (%)
+  };
+  const settings = { ...DEFAULTS };
+  try {
+    Promise.resolve(api.storage.local.get(DEFAULTS))
+      .then((s) => { Object.assign(settings, s); })
+      .catch(() => {});
+    api.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local') return;
+      for (const [k, { newValue }] of Object.entries(changes)) {
+        if (k in DEFAULTS) settings[k] = newValue ?? DEFAULTS[k];
+      }
+      if (!settings.hoverButton) hideHover();
+      if (viewer) viewer.applySettings();
+    });
+  } catch (_) { /* storage unavailable: keep defaults */ }
+
+  /* ------------------------------------------------------------------ */
+  /* Helpers                                                             */
+  /* ------------------------------------------------------------------ */
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const isOurs = (el) => !!el && typeof el.localName === 'string' && el.localName.startsWith('fsw-');
+  const canPopover = typeof HTMLElement.prototype.showPopover === 'function';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function h(tag, props = {}, children = []) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'class') el.className = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v);
+    }
+    for (const c of children) if (c) el.append(c);
+    return el;
+  }
+
+  function icon(paths, { fill = false } = {}) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '18');
+    svg.setAttribute('height', '18');
+    svg.setAttribute('fill', fill ? 'currentColor' : 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    for (const d of paths) {
+      const p = document.createElementNS(SVG_NS, 'path');
+      p.setAttribute('d', d);
+      svg.append(p);
+    }
+    return svg;
+  }
+  const ICONS = {
+    expand: ['M4 9V4h5', 'M20 9V4h-5', 'M4 15v5h5', 'M20 15v5h-5'],
+    prev: ['M15 5l-7 7 7 7'],
+    next: ['M9 5l7 7-7 7'],
+    minus: ['M5 12h14'],
+    plus: ['M12 5v14', 'M5 12h14'],
+    fit: ['M8 3H5a2 2 0 0 0-2 2v3', 'M16 3h3a2 2 0 0 1 2 2v3', 'M8 21H5a2 2 0 0 1-2-2v-3', 'M16 21h3a2 2 0 0 0 2-2v-3'],
+    open: ['M14 4h6v6', 'M20 4l-9 9', 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'],
+    close: ['M6 6l12 12', 'M18 6L6 18'],
+    play: ['M7 4.5v15l12-7.5z'],
+    pause: ['M8 5v14', 'M16 5v14']
+  };
+
+  function fmtTime(sec) {
+    if (!Number.isFinite(sec)) return '--:--';
+    sec = Math.max(0, Math.floor(sec));
+    const hh = Math.floor(sec / 3600), mm = Math.floor((sec % 3600) / 60), ss = sec % 60;
+    const p = (n) => String(n).padStart(2, '0');
+    return hh ? `${hh}:${p(mm)}:${p(ss)}` : `${mm}:${p(ss)}`;
+  }
+
+  // Put an element in the browser's top layer when supported, so it sits above
+  // any z-index, transform or modal the page may use. Calling it again on an
+  // element that is already shown moves it to the top of the top layer.
+  function raiseTopLayer(el) {
+    if (!el.isConnected) document.documentElement.appendChild(el);
+    if (!canPopover) return;
+    try {
+      if (!el.hasAttribute('popover')) el.setAttribute('popover', 'manual');
+      if (el.matches(':popover-open')) el.hidePopover();
+      el.showPopover();
+    } catch (_) { /* fall back to z-index */ }
+  }
+
+  // Base style for hosts whose geometry never changes after creation.
+  // NOTE: `all:initial!important` overrides any later non-important inline
+  // property (left/top/display...), so it is only used where every property is
+  // set once, right here, with !important.
+  const HOST_BASE = 'all:initial!important;position:fixed!important;z-index:2147483647!important;' +
+    'margin:0!important;padding:0!important;border:0!important;background:transparent!important;' +
+    'overflow:visible!important;color-scheme:dark!important;';
+  const HOST_FULL = HOST_BASE + 'inset:0!important;width:100%!important;height:100%!important;' +
+    'max-width:none!important;max-height:none!important;display:block!important;';
+
+  /* ------------------------------------------------------------------ */
+  /* Media detection                                                     */
+  /* A media item is { kind: 'image' | 'video', url, el }.               */
+  /* ------------------------------------------------------------------ */
+  const URL_RE = /url\(\s*(['"]?)(.*?)\1\s*\)/;
+
+  function bgUrl(el) {
+    if (!(el instanceof Element) || el === document.documentElement || el === document.body) return null;
+    const bg = getComputedStyle(el).backgroundImage;
+    if (!bg || bg === 'none') return null;
+    const m = bg.match(URL_RE);
+    return m && m[2] ? m[2] : null;
+  }
+
+  function imgUrl(img) {
+    return img.currentSrc || img.src || null;
+  }
+
+  // Hover-preview players that the site hides as soon as the pointer leaves the
+  // thumbnail (e.g. YouTube's home page). They are ignored, so the thumbnail
+  // image underneath is used instead.
+  const PREVIEW_PLAYERS = 'ytd-video-preview, #video-preview, #inline-preview-player, ytd-moving-thumbnail-renderer';
+
+  const isFrame = (el) => el instanceof HTMLIFrameElement || (el instanceof HTMLElement && el.localName === 'frame');
+
+  function mediaFromElement(el) {
+    if (!el || isOurs(el)) return null;
+    if (el instanceof HTMLVideoElement) {
+      if (el.closest(PREVIEW_PLAYERS)) return null;
+      return { kind: 'video', url: el.currentSrc || el.src || '', el };
+    }
+    if (el instanceof HTMLImageElement) {
+      const url = imgUrl(el);
+      return url ? { kind: 'image', url, el } : null;
+    }
+    if (el instanceof HTMLPictureElement) {
+      const img = el.querySelector('img');
+      return img ? mediaFromElement(img) : null;
+    }
+    if (typeof SVGImageElement !== 'undefined' && el instanceof SVGImageElement) {
+      const raw = el.href && el.href.baseVal;
+      return raw ? { kind: 'image', url: new URL(raw, document.baseURI).href, el } : null;
+    }
+    if (el instanceof HTMLInputElement && el.type === 'image' && el.src) {
+      return { kind: 'image', url: el.src, el };
+    }
+    return null;
+  }
+
+  /**
+   * Media under a screen point (looks through transparent overlays).
+   * An iframe is opaque to this search: it returns { kind: 'frame', el } so the
+   * caller can delegate to the script running inside it, instead of matching
+   * whatever image happens to sit behind the iframe.
+   */
+  function mediaAt(x, y, { backgrounds = true, depth = 15 } = {}) {
+    if (x < 0 || y < 0) return null;
+    const els = document.elementsFromPoint(x, y);
+    let n = 0;
+    for (const el of els) {
+      if (isOurs(el)) continue;
+      if (++n > depth) break;
+      if (isFrame(el)) return { kind: 'frame', url: '', el };
+      if (el instanceof HTMLEmbedElement || el instanceof HTMLObjectElement) return null;
+      const m = mediaFromElement(el);
+      if (m) return m;
+      if (backgrounds) {
+        const url = bgUrl(el);
+        if (url) return { kind: 'image', url, el };
+      }
+    }
+    return null;
+  }
+
+  function isBigEnough(el, min = settings.minSize) {
+    const r = el.getBoundingClientRect();
+    if (r.width >= min && r.height >= min) return true;
+    return el instanceof HTMLImageElement && el.naturalWidth >= min && el.naturalHeight >= min;
+  }
+
+  /** Page images and videos, in document order, for gallery navigation. */
+  function collectPageMedia() {
+    const seen = new Set();
+    const out = [];
+    for (const el of document.querySelectorAll('img, video')) {
+      if (el instanceof HTMLVideoElement) {
+        const r = el.getBoundingClientRect();
+        const m = mediaFromElement(el);   // null for ignored preview players
+        if (m && r.width >= settings.minSize && r.height >= settings.minSize) out.push(m);
+        continue;
+      }
+      const url = imgUrl(el);
+      if (!url || seen.has(url)) continue;
+      if (url.startsWith('data:') && url.length < 256) continue; // tiny placeholders
+      if (!isBigEnough(el)) continue;
+      seen.add(url);
+      out.push({ kind: 'image', url, el });
+    }
+    return out;
+  }
+
+  function largestVisibleMedia() {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let best = null, bestArea = 0;
+    for (const item of collectPageMedia()) {
+      const r = item.el.getBoundingClientRect();
+      const w = Math.min(r.right, vw) - Math.max(r.left, 0);
+      const hgt = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+      const area = w > 0 && hgt > 0 ? w * hgt : 0;
+      if (area > bestArea) { bestArea = area; best = item; }
+    }
+    return best;
+  }
+
+  const sameItem = (a, b) => (a.kind === 'video' || b.kind === 'video') ? a.el === b.el : a.url === b.url;
+
+  /* ------------------------------------------------------------------ */
+  /* Viewer                                                              */
+  /*                                                                     */
+  /* Top-layer stacking (bottom → top):                                  */
+  /*   1. backdrop host  – dark background                               */
+  /*   2. page <video>   – only while a video item is shown              */
+  /*   3. viewer host    – transparent stage (pointer input), <img>, bar */
+  /* ------------------------------------------------------------------ */
+  const VIEWER_CSS = `
+    .root{position:fixed;inset:0;overflow:hidden;font:13px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;
+      color:#eee;user-select:none;-webkit-user-select:none;touch-action:none;outline:none}
+    .stage{position:absolute;inset:0;cursor:default}
+    .stage.can-pan{cursor:grab}
+    .stage.panning{cursor:grabbing}
+    .root.idle .stage{cursor:none}
+    img.media{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none!important;max-height:none!important;
+      min-width:0!important;min-height:0!important;margin:0;padding:0;border:0;opacity:0;transition:opacity .15s ease;
+      -webkit-user-drag:none}
+    img.media.ready{opacity:1}
+    img.media.pixelated{image-rendering:pixelated}
+    .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;
+      font-size:15px;opacity:.85}
+    .msg[hidden]{display:none}
+    .spinner{width:36px;height:36px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:#fff;
+      animation:spin .8s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .bar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:2px;align-items:center;
+      padding:5px;background:rgba(24,24,27,.82);border:1px solid rgba(255,255,255,.08);border-radius:12px;
+      box-shadow:0 6px 24px rgba(0,0,0,.4);backdrop-filter:blur(10px);transition:opacity .25s ease;white-space:nowrap}
+    .root.idle .bar{opacity:0;pointer-events:none}
+    button{all:unset;box-sizing:border-box;min-width:34px;height:34px;padding:0 8px;border-radius:8px;display:inline-flex;
+      align-items:center;justify-content:center;cursor:pointer;color:#eee;font:600 13px/1 system-ui,sans-serif}
+    button:hover{background:rgba(255,255,255,.14)}
+    button:focus-visible{outline:2px solid #7aa7ff;outline-offset:1px}
+    button:disabled{opacity:.3;cursor:default;background:none}
+    .sep{width:1px;height:20px;background:rgba(255,255,255,.18);margin:0 5px}
+    .label{padding:0 6px;font-variant-numeric:tabular-nums;opacity:.85;min-width:44px;text-align:center}
+    .dims{opacity:.55;font-weight:400}
+    .time{min-width:96px}
+    [hidden]{display:none!important}
+  `;
+
+  let viewer = null;
+
+  class Viewer {
+    constructor(items, index) {
+      this.items = items;
+      this.index = index;
+      this.s = 1; this.x = 0; this.y = 0;
+      this.nw = 0; this.nh = 0;
+      this.fitMode = true;
+      this.token = 0;
+      this.drag = null;
+      this.idleTimer = 0;
+      this.img = null;
+      this.video = null;
+      this.prevFocus = document.activeElement;
+      this.build();
+      this.bind();
+      this.show(index);
+    }
+
+    /* ---------- DOM ---------- */
+    build() {
+      // Backdrop (separate host so a page <video> can sit between it and the controls).
+      const bdHost = this.bdHost = document.createElement('fsw-backdrop');
+      bdHost.setAttribute('style', HOST_FULL + 'pointer-events:none!important;');
+      this.bg = h('div');
+      this.bg.setAttribute('style', 'position:fixed;inset:0;background:#000;');
+      bdHost.attachShadow({ mode: 'closed' }).append(this.bg);
+
+      const host = this.host = document.createElement('fsw-viewer');
+      host.setAttribute('style', HOST_FULL);
+      const shadow = host.attachShadow({ mode: 'closed' });
+      const style = document.createElement('style');
+      style.textContent = VIEWER_CSS;
+
+      const btn = (ico, title, fn, cls = '') =>
+        h('button', { class: cls, title, 'aria-label': title, type: 'button', onclick: (e) => { e.stopPropagation(); fn(); } },
+          [typeof ico === 'string' ? document.createTextNode(ico) : ico]);
+
+      this.stage = h('div', { class: 'stage' });
+      this.spinner = h('div', { class: 'msg', hidden: '' }, [h('div', { class: 'spinner' })]);
+      this.error = h('div', { class: 'msg', hidden: '', text: t('loadError') });
+
+      // Gallery navigation
+      this.btnPrev = btn(icon(ICONS.prev), `${t('prev')} (←)`, () => this.step(-1));
+      this.counter = h('span', { class: 'label' });
+      this.btnNext = btn(icon(ICONS.next), `${t('next')} (→)`, () => this.step(1));
+      this.sepNav = h('span', { class: 'sep' });
+      this.navEls = [this.btnPrev, this.counter, this.btnNext, this.sepNav];
+
+      // Video time controls
+      this.btnPlay = btn(icon(ICONS.play, { fill: true }), `${t('play')} (${t('keySpace')})`, () => this.togglePlay());
+      this.timeLabel = h('span', { class: 'label time' });
+      this.sepVideo = h('span', { class: 'sep' });
+      this.videoEls = [this.btnPlay, this.timeLabel, this.sepVideo];
+
+      this.zoomLabel = h('span', { class: 'label' });
+      this.dims = h('span', { class: 'label dims' });
+
+      this.bar = h('div', { class: 'bar', role: 'toolbar' }, [
+        ...this.navEls,
+        ...this.videoEls,
+        btn(icon(ICONS.minus), `${t('zoomOut')} (−)`, () => this.zoomCenter(1 / 1.25)),
+        this.zoomLabel,
+        btn(icon(ICONS.plus), `${t('zoomIn')} (+)`, () => this.zoomCenter(1.25)),
+        btn(icon(ICONS.fit), `${t('fit')} (0)`, () => this.fit()),
+        btn('1:1', `${t('actual')} (1)`, () => this.zoomTo(1)),
+        h('span', { class: 'sep' }),
+        this.dims,
+        this.btnOpen = btn(icon(ICONS.open), `${t('openTab')} (O)`, () => this.openInTab()),
+        btn(icon(ICONS.close), `${t('close')} (Esc)`, () => this.close())
+      ]);
+
+      this.root = h('div', { class: 'root', tabindex: '-1', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('extName') },
+        [this.stage, this.spinner, this.error, this.bar]);
+      shadow.append(style, this.root);
+
+      raiseTopLayer(bdHost);
+      raiseTopLayer(host);
+      if (!IS_TOP) requestExpandSelf();   // make our <iframe> fill the window
+      this.applySettings();
+      try { this.root.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+    }
+
+    applySettings() {
+      this.bg.style.opacity = String(clamp(Number(settings.bgOpacity) || 0, 0, 100) / 100);
+      if (this.nw) { this.fitMode ? this.fit() : this.apply(); }
+    }
+
+    /* ---------- events ---------- */
+    bind() {
+      this.onKey = (e) => this.key(e);
+      this.onResize = () => this.layout();
+      window.addEventListener('keydown', this.onKey, true);
+      window.addEventListener('resize', this.onResize);
+
+      // Keep viewer events from reaching the page.
+      for (const type of ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'pointermove',
+        'mousemove', 'mouseover', 'mouseout', 'wheel', 'touchstart', 'touchmove', 'touchend', 'contextmenu', 'keyup', 'keypress']) {
+        this.host.addEventListener(type, (e) => e.stopPropagation());
+      }
+
+      this.root.addEventListener('mousemove', () => this.wake());
+      this.bar.addEventListener('mouseenter', () => { this.overBar = true; this.wake(); });
+      this.bar.addEventListener('mouseleave', () => { this.overBar = false; this.wake(); });
+
+      this.stage.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const k = e.deltaMode === 1 ? 0.05 : e.deltaMode === 2 ? 1 : 0.0015;
+        this.zoomAt(Math.exp(-e.deltaY * k), e.clientX, e.clientY);
+      }, { passive: false });
+
+      this.stage.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        this.drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: this.x, y: this.y, moved: false };
+        try { this.stage.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      });
+      this.stage.addEventListener('pointermove', (e) => {
+        const d = this.drag;
+        if (!d || e.pointerId !== d.id) return;
+        const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+        if (!d.moved && Math.hypot(dx, dy) > 4) {
+          d.moved = true;
+          if (this.canPan()) this.stage.classList.add('panning');
+        }
+        if (d.moved && this.canPan()) {
+          this.x = d.x + dx; this.y = d.y + dy;
+          this.constrain(); this.apply();
+        }
+      });
+      const endDrag = (e) => {
+        const d = this.drag;
+        if (!d || e.pointerId !== d.id) return;
+        this.drag = null;
+        this.stage.classList.remove('panning');
+        if (e.type !== 'pointerup' || d.moved) return;
+        if (!this.isOnMedia(e.clientX, e.clientY)) this.close();
+        else if (this.video) this.togglePlay();   // click on a video: pause / resume
+      };
+      this.stage.addEventListener('pointerup', endDrag);
+      this.stage.addEventListener('pointercancel', endDrag);
+
+      this.stage.addEventListener('dblclick', (e) => {
+        if (!this.nw || !this.isOnMedia(e.clientX, e.clientY)) return;
+        const fit = this.fitScale();
+        if (this.fitMode || Math.abs(this.s - fit) < 0.01) {
+          this.zoomTo(fit < 1 ? 1 : fit * 2, e.clientX, e.clientY);
+        } else {
+          this.fit();
+        }
+      });
+    }
+
+    key(e) {
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+      const PAN = 0.15;
+      let handled = true;
+      switch (e.key) {
+        case 'Escape': this.close(); break;
+        case ' ': case 'k': case 'K':
+          if (this.video) this.togglePlay();
+          else if (e.key === ' ') this.step(1);
+          else handled = false;
+          break;
+        case 'ArrowLeft': case 'PageUp': case 'Backspace': this.step(-1); break;
+        case 'ArrowRight': case 'PageDown': this.step(1); break;
+        case 'Home': this.go(0); break;
+        case 'End': this.go(this.items.length - 1); break;
+        case 'ArrowUp': this.pan(0, this.stageH() * PAN); break;
+        case 'ArrowDown': this.pan(0, -this.stageH() * PAN); break;
+        case '+': case '=': this.zoomCenter(1.25); break;
+        case '-': case '_': this.zoomCenter(1 / 1.25); break;
+        case '0': case 'f': case 'F': this.fit(); break;
+        case '1': this.zoomTo(1); break;
+        case 'o': case 'O': this.openInTab(); break;
+        default: handled = false;
+      }
+      if (handled) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.wake();
+      }
+    }
+
+    wake() {
+      this.root.classList.remove('idle');
+      clearTimeout(this.idleTimer);
+      this.idleTimer = setTimeout(() => {
+        if (!this.overBar && !this.drag) this.root.classList.add('idle');
+      }, 2500);
+    }
+
+    /* ---------- navigation ---------- */
+    go(i) {
+      i = clamp(i, 0, this.items.length - 1);
+      if (i !== this.index) this.show(i);
+    }
+    step(d) { this.go(this.index + d); }
+
+    show(i) {
+      this.index = i;
+      const item = this.items[i];
+      const token = ++this.token;
+      this.nw = this.nh = 0;
+      this.error.hidden = true;
+      this.releaseVideo();
+      if (this.img) { this.img.remove(); this.img = null; }
+      clearTimeout(this.spinTimer);
+      this.spinTimer = setTimeout(() => { if (token === this.token && !this.nw) this.spinner.hidden = false; }, 150);
+
+      if (item.kind === 'video') this.showVideo(item.el, token);
+      else this.showImage(item.url, token);
+
+      this.updateBar();
+      this.wake();
+    }
+
+    mediaReady(w, h) {
+      clearTimeout(this.spinTimer);
+      this.spinner.hidden = true;
+      this.error.hidden = true;
+      this.nw = w || this.stageW();
+      this.nh = h || this.stageH();
+    }
+
+    mediaFailed() {
+      clearTimeout(this.spinTimer);
+      this.spinner.hidden = true;
+      this.error.hidden = false;
+    }
+
+    showImage(url, token) {
+      const img = document.createElement('img');
+      img.className = 'media';
+      img.alt = '';
+      img.draggable = false;
+      img.decoding = 'async';
+      img.addEventListener('load', () => {
+        if (token !== this.token) return;
+        // SVG without intrinsic size: fall back to the window size.
+        this.mediaReady(img.naturalWidth, img.naturalHeight);
+        img.style.width = `${this.nw}px`;
+        img.style.height = `${this.nh}px`;
+        this.fit();
+        img.classList.add('ready');
+        this.preloadNeighbours();
+      });
+      img.addEventListener('error', () => { if (token === this.token) this.mediaFailed(); });
+      img.src = url;
+      this.img = img;
+      this.stage.append(img);
+    }
+
+    /* ---------- video ---------- */
+    // The page's own <video> is promoted to the top layer instead of being
+    // cloned: streaming players (MediaSource / blob: URLs) cannot be cloned,
+    // and keeping the element preserves playback position, audio and state.
+    showVideo(v, token) {
+      if (!v.isConnected) { this.mediaFailed(); return; }
+      this.video = v;
+      this.videoPrevPopover = v.getAttribute('popover');
+      v.setAttribute('data-fsw-video', '');
+      this.writeVideoVars();
+
+      if (canPopover) {
+        try {
+          if (v.matches(':popover-open')) v.hidePopover();
+          v.setAttribute('popover', 'manual');
+          v.showPopover();
+        } catch (_) { /* stays in normal flow with z-index fallback */ }
+        raiseTopLayer(this.host); // controls back above the video
+      }
+
+      // Players often rewrite the element's style attribute: restore our vars.
+      this.videoObserver = new MutationObserver(() => {
+        if (this.video === v && !v.style.getPropertyValue('--fsw-w')) this.writeVideoVars();
+        if (this.video === v && !v.hasAttribute('data-fsw-video')) v.setAttribute('data-fsw-video', '');
+      });
+      this.videoObserver.observe(v, { attributes: true, attributeFilter: ['style', 'data-fsw-video'] });
+
+      const onSize = () => {
+        if (token !== this.token || !v.videoWidth) return;
+        const changed = v.videoWidth !== this.nw || v.videoHeight !== this.nh;
+        if (!changed) return;
+        // Adaptive streams change resolution mid-play: keep the same on-screen size.
+        const wasFit = this.fitMode || !this.nw;
+        const prevW = this.nw * this.s;
+        this.mediaReady(v.videoWidth, v.videoHeight);
+        if (wasFit) this.fit();
+        else { this.s = prevW / this.nw; this.constrain(); this.apply(); }
+      };
+      const onPlayState = () => this.updatePlay();
+      const onTime = () => this.updateTime();
+      const onError = () => { if (token === this.token && !this.nw) this.mediaFailed(); };
+      this.videoListeners = [
+        ['loadedmetadata', onSize], ['resize', onSize],
+        ['play', onPlayState], ['pause', onPlayState], ['playing', onPlayState], ['ended', onPlayState],
+        ['timeupdate', onTime], ['durationchange', onTime], ['seeked', onTime],
+        ['error', onError]
+      ];
+      for (const [type, fn] of this.videoListeners) v.addEventListener(type, fn);
+
+      if (v.videoWidth) onSize();
+      this.nudgeRepaint(v);
+
+      // If the site hides or removes the video while it is shown (e.g. a
+      // preview player that is torn down), close instead of showing nothing.
+      this.goneTimer = setInterval(() => {
+        if (this.video !== v) return;
+        if (!v.isConnected || v.getClientRects().length === 0) {
+          this.close();
+          notify('videoGone');
+        }
+      }, 700);
+      this.updatePlay();
+      this.updateTime();
+    }
+
+    // A paused video moved into the top layer may keep showing an empty frame
+    // until something forces a repaint: change its opacity imperceptibly for
+    // one frame.
+    nudgeRepaint(v) {
+      v.style.setProperty('--fsw-o', '0.999');
+      setTimeout(() => {
+        requestAnimationFrame(() => { if (this.video === v) v.style.removeProperty('--fsw-o'); });
+      }, 50);
+    }
+
+    writeVideoVars() {
+      const v = this.video;
+      if (!v) return;
+      const w = this.nw || this.stageW(), hh = this.nh || this.stageH();
+      v.style.setProperty('--fsw-w', `${w}px`);
+      v.style.setProperty('--fsw-h', `${hh}px`);
+      v.style.setProperty('--fsw-t', this.nw ? `translate(${this.x}px, ${this.y}px) scale(${this.s})` : 'none');
+    }
+
+    releaseVideo() {
+      const v = this.video;
+      if (!v) return;
+      this.video = null;
+      clearInterval(this.goneTimer);
+      if (this.videoObserver) { this.videoObserver.disconnect(); this.videoObserver = null; }
+      for (const [type, fn] of this.videoListeners || []) v.removeEventListener(type, fn);
+      this.videoListeners = null;
+      try { if (v.matches(':popover-open')) v.hidePopover(); } catch (_) { /* ignore */ }
+      if (this.videoPrevPopover === null) v.removeAttribute('popover');
+      else v.setAttribute('popover', this.videoPrevPopover);
+      v.removeAttribute('data-fsw-video');
+      for (const p of ['--fsw-w', '--fsw-h', '--fsw-t', '--fsw-o']) v.style.removeProperty(p);
+      if (v.getAttribute('style') === '') v.removeAttribute('style');
+    }
+
+    togglePlay() {
+      const v = this.video;
+      if (!v) return;
+      if (v.paused || v.ended) {
+        const p = v.play();
+        if (p && typeof p.catch === 'function') p.catch(() => this.updatePlay());
+      } else {
+        v.pause();
+      }
+      this.updatePlay();
+    }
+
+    updatePlay() {
+      const v = this.video;
+      if (!v) return;
+      const playing = !v.paused && !v.ended;
+      const label = `${playing ? t('pause') : t('play')} (${t('keySpace')})`;
+      this.btnPlay.replaceChildren(playing ? icon(ICONS.pause) : icon(ICONS.play, { fill: true }));
+      this.btnPlay.title = label;
+      this.btnPlay.setAttribute('aria-label', label);
+    }
+
+    updateTime() {
+      const v = this.video;
+      if (!v) return;
+      const d = v.duration;
+      this.timeLabel.textContent = d === Infinity
+        ? `${fmtTime(v.currentTime)} · ${t('live')}`
+        : `${fmtTime(v.currentTime)} / ${fmtTime(d)}`;
+    }
+
+    preloadNeighbours() {
+      for (const j of [this.index + 1, this.index - 1]) {
+        const it = this.items[j];
+        if (it && it.kind === 'image' && !it.preloaded) { it.preloaded = true; new Image().src = it.url; }
+      }
+    }
+
+    /* ---------- geometry ---------- */
+    stageW() { return this.stage.clientWidth || window.innerWidth; }
+    stageH() { return this.stage.clientHeight || window.innerHeight; }
+
+    fitScale() {
+      if (!this.nw || !this.nh) return 1;
+      let s = Math.min(this.stageW() / this.nw, this.stageH() / this.nh);
+      if (!settings.upscale) s = Math.min(s, 1);
+      return s;
+    }
+
+    canPan() {
+      return this.nw * this.s > this.stageW() + 0.5 || this.nh * this.s > this.stageH() + 0.5;
+    }
+
+    isOnMedia(cx, cy) {
+      if (!this.nw) return false;
+      return cx >= this.x && cx <= this.x + this.nw * this.s && cy >= this.y && cy <= this.y + this.nh * this.s;
+    }
+
+    constrain() {
+      const W = this.stageW(), H = this.stageH();
+      const w = this.nw * this.s, hh = this.nh * this.s;
+      this.x = w <= W ? (W - w) / 2 : clamp(this.x, W - w, 0);
+      this.y = hh <= H ? (H - hh) / 2 : clamp(this.y, H - hh, 0);
+    }
+
+    fit() {
+      if (!this.nw) return;
+      this.fitMode = true;
+      this.s = this.fitScale();
+      this.constrain();
+      this.apply();
+    }
+
+    zoomAt(factor, cx, cy) {
+      if (!this.nw) return;
+      const fit = this.fitScale();
+      const min = Math.min(fit, 1) / 4, max = Math.max(fit, 1) * 32;
+      const ns = clamp(this.s * factor, min, max);
+      if (ns === this.s) return;
+      this.x = cx - (cx - this.x) * (ns / this.s);
+      this.y = cy - (cy - this.y) * (ns / this.s);
+      this.s = ns;
+      this.fitMode = Math.abs(ns - fit) < 0.005;
+      this.constrain();
+      this.apply();
+    }
+
+    zoomTo(scale, cx = this.stageW() / 2, cy = this.stageH() / 2) {
+      if (this.s) this.zoomAt(scale / this.s, cx, cy);
+    }
+
+    zoomCenter(f) { this.zoomAt(f, this.stageW() / 2, this.stageH() / 2); }
+
+    pan(dx, dy) {
+      if (!this.canPan()) return;
+      this.x += dx; this.y += dy;
+      this.constrain(); this.apply();
+    }
+
+    layout() {
+      if (!this.nw) return;
+      if (this.fitMode) this.fit();
+      else { this.constrain(); this.apply(); }
+    }
+
+    apply() {
+      const tf = `translate(${this.x}px, ${this.y}px) scale(${this.s})`;
+      if (this.img) {
+        this.img.style.transform = tf;
+        this.img.classList.toggle('pixelated', !!settings.pixelated && this.s > 1);
+      }
+      if (this.video) this.writeVideoVars();
+      this.stage.classList.toggle('can-pan', this.canPan());
+      this.updateBar();
+    }
+
+    updateBar() {
+      const n = this.items.length;
+      const item = this.items[this.index];
+      for (const el of this.navEls) el.hidden = n < 2;
+      for (const el of this.videoEls) el.hidden = item.kind !== 'video';
+      this.btnPrev.disabled = this.index <= 0;
+      this.btnNext.disabled = this.index >= n - 1;
+      this.counter.textContent = `${this.index + 1} / ${n}`;
+      this.zoomLabel.textContent = this.nw ? `${Math.round(this.s * 100)}%` : '—';
+      this.dims.textContent = this.nw ? `${this.nw} × ${this.nh}` : '';
+      // blob:/MediaSource URLs cannot be opened in another tab.
+      this.btnOpen.hidden = !item.url || item.url.startsWith('blob:');
+    }
+
+    openInTab() {
+      const url = this.items[this.index].url;
+      if (!url || url.startsWith('blob:')) return;
+      try { window.open(url, '_blank', 'noopener'); } catch (_) { /* ignore */ }
+    }
+
+    close() {
+      this.token++;
+      clearTimeout(this.idleTimer);
+      clearTimeout(this.spinTimer);
+      this.releaseVideo();
+      window.removeEventListener('keydown', this.onKey, true);
+      window.removeEventListener('resize', this.onResize);
+      for (const el of [this.host, this.bdHost]) {
+        try { if (el.matches(':popover-open')) el.hidePopover(); } catch (_) { /* ignore */ }
+        el.remove();
+      }
+      if (viewer === this) viewer = null;
+      if (!IS_TOP) collapseSelf();
+      try { this.prevFocus && this.prevFocus.focus && this.prevFocus.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+    }
+  }
+
+  function openViewer(target) {
+    if (!target || (target.kind === 'image' && !target.url) || (target.kind !== 'image' && !target.el)) return;
+    if (target.kind === 'frame') { forwardOpen(target.el, null); return; }
+    hideHover();
+    const items = collectPageMedia();
+    let index = items.findIndex((it) => sameItem(it, target));
+    if (index < 0) { items.unshift(target); index = 0; }
+    if (viewer) viewer.close();
+    viewer = new Viewer(items, index);
+  }
+
+  /**
+   * Open the media under `point`, or the most prominent one on the page.
+   * Returns false when nothing was found. When the target is inside an iframe
+   * the request is delegated to it and true is returned; the iframe reports
+   * back through notify() if it finds nothing.
+   */
+  function openAuto(point = lastMouse) {
+    const m = mediaAt(point.x, point.y);
+    if (m && m.kind === 'frame') { forwardOpen(m.el, point); return true; }
+    const best = m || largestVisibleMedia();
+    if (best) { openViewer(best); return true; }
+    const frame = largestVisibleFrame();
+    if (frame) { forwardOpen(frame, null); return true; }
+    const all = collectPageMedia();
+    if (all.length) { openViewer(all[0]); return true; }
+    return false;
+  }
+
+  function largestVisibleFrame() {
+    const vw = window.innerWidth, vh = window.innerHeight, min = settings.minSize;
+    let best = null, bestArea = 0;
+    for (const f of document.querySelectorAll('iframe, frame')) {
+      const r = f.getBoundingClientRect();
+      if (r.width < min || r.height < min) continue;
+      const w = Math.min(r.right, vw) - Math.max(r.left, 0);
+      const hgt = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+      const area = w > 0 && hgt > 0 ? w * hgt : 0;
+      if (area > bestArea) { bestArea = area; best = f; }
+    }
+    return best;
+  }
+
+  /** Show a message to the user from the top frame (a small iframe is no place for it). */
+  function notify(key) {
+    if (IS_TOP) toast(t(key));
+    else postToParent({ op: 'notify', key });
+  }
+
+  function findVideo(url) {
+    const m = mediaAt(lastContext.x, lastContext.y, { backgrounds: false });
+    if (m && m.kind === 'video') return m;
+    for (const v of document.querySelectorAll('video')) {
+      if (url && (v.currentSrc === url || v.src === url)) return mediaFromElement(v);
+    }
+    return null;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Toast                                                               */
+  /* ------------------------------------------------------------------ */
+  function toast(text) {
+    const host = document.createElement('fsw-toast');
+    host.setAttribute('style', HOST_BASE + 'inset:auto!important;left:50%!important;top:24px!important;' +
+      'transform:translateX(-50%)!important;display:block!important;pointer-events:none!important;');
+    const shadow = host.attachShadow({ mode: 'closed' });
+    const box = h('div', { text });
+    box.setAttribute('style', 'font:14px/1.3 system-ui,sans-serif;color:#fff;background:rgba(24,24,27,.92);' +
+      'padding:10px 16px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);');
+    shadow.append(box);
+    raiseTopLayer(host);
+    setTimeout(() => host.remove(), 2200);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Floating button over images and videos                              */
+  /* ------------------------------------------------------------------ */
+  const BTN = 32;      // button size (px)
+  const INSET = 8;     // distance from the media's corner (px)
+  const hover = { host: null, media: null, raf: 0, shown: false };
+  let lastMouse = { x: -1, y: -1 };
+  let lastContext = { x: -1, y: -1 };
+
+  // The hover host moves, so it must not use `all:initial!important` (that
+  // would pin left/top/display to their initial values). Every property is
+  // set explicitly with !important instead, and position/visibility are
+  // updated with setProperty(..., 'important').
+  const HOVER_STYLE = [
+    'position:fixed', 'z-index:2147483647', 'inset:auto', 'left:0', 'top:0',
+    `width:${BTN}px`, `height:${BTN}px`, 'min-width:0', 'min-height:0', 'max-width:none', 'max-height:none',
+    'margin:0', 'padding:0', 'border:0', 'background:transparent', 'box-shadow:none', 'outline:none',
+    'overflow:visible', 'transform:none', 'filter:none', 'clip-path:none', 'opacity:1', 'visibility:visible',
+    'pointer-events:auto', 'float:none', 'display:none', 'color-scheme:dark'
+  ].map((d) => `${d}!important`).join(';');
+
+  function ensureHover() {
+    if (hover.host) return;
+    const host = hover.host = document.createElement('fsw-hover');
+    host.setAttribute('style', HOVER_STYLE);
+    const shadow = host.attachShadow({ mode: 'closed' });
+    const style = document.createElement('style');
+    style.textContent = `
+      button{all:unset;box-sizing:border-box;width:${BTN}px;height:${BTN}px;border-radius:8px;display:flex;align-items:center;
+        justify-content:center;cursor:pointer;color:#fff;background:rgba(20,20,24,.62);
+        box-shadow:0 2px 8px rgba(0,0,0,.35);backdrop-filter:blur(6px);opacity:.85;transition:opacity .12s,background .12s}
+      button:hover{opacity:1;background:rgba(59,111,240,.92)}
+    `;
+    const title = t('hoverTitle');
+    const button = h('button', { type: 'button', title, 'aria-label': title }, [icon(ICONS.expand)]);
+    button.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openViewer(hover.media);
+    });
+    for (const type of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'click', 'dblclick', 'contextmenu']) {
+      host.addEventListener(type, (e) => e.stopPropagation());
+    }
+    shadow.append(style, button);
+    document.documentElement.appendChild(host);
+  }
+
+  function hideHover() {
+    hover.media = null;
+    if (hover.host && hover.shown) {
+      hover.host.style.setProperty('display', 'none', 'important');
+      hover.shown = false;
+    }
+  }
+
+  function showHoverAt(left, top, media) {
+    ensureHover();
+    // Re-attach if the page replaced or cleaned <html>'s children.
+    if (!hover.host.isConnected) document.documentElement.appendChild(hover.host);
+    hover.media = media;
+    const s = hover.host.style;
+    s.setProperty('left', `${Math.round(left)}px`, 'important');
+    s.setProperty('top', `${Math.round(top)}px`, 'important');
+    if (!hover.shown) {
+      s.setProperty('display', 'block', 'important');
+      hover.shown = true;
+    }
+  }
+
+  function scheduleHover() {
+    if (hover.raf) return;
+    hover.raf = requestAnimationFrame(updateHover);
+  }
+
+  function updateHover() {
+    hover.raf = 0;
+    if (!settings.hoverButton || viewer || lastMouse.x < 0) return hideHover();
+    const top = document.elementFromPoint(lastMouse.x, lastMouse.y);
+    if (top && top === hover.host) return; // pointer is on the button itself
+    // Video players stack many control layers over the <video>: look deep.
+    const m = mediaAt(lastMouse.x, lastMouse.y, { backgrounds: false, depth: 15 });
+    if (!m || m.kind === 'frame' || !isBigEnough(m.el)) return hideHover();
+
+    // Visible part of the media, clipped to the viewport.
+    const r = m.el.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = document.documentElement.clientHeight || window.innerHeight;
+    const left = Math.max(r.left, 0), right = Math.min(r.right, vw);
+    const topEdge = Math.max(r.top, 0), bottom = Math.min(r.bottom, vh);
+    if (right - left < BTN + INSET * 2 || bottom - topEdge < BTN + INSET * 2) return hideHover();
+
+    showHoverAt(right - BTN - INSET, topEdge + INSET, m);
+  }
+
+  // Listen on window in the capture phase: it runs before any page handler,
+  // so sites that stop event propagation (e.g. Instagram) cannot hide it.
+  window.addEventListener('mousemove', (e) => {
+    lastMouse = { x: e.clientX, y: e.clientY };
+    if (settings.hoverButton && !viewer) scheduleHover();
+  }, { capture: true, passive: true });
+  window.addEventListener('mouseout', (e) => { if (!e.relatedTarget) hideHover(); }, true);
+  window.addEventListener('scroll', () => { if (hover.shown) scheduleHover(); }, { capture: true, passive: true });
+  window.addEventListener('blur', hideHover);
+  window.addEventListener('contextmenu', (e) => { lastContext = { x: e.clientX, y: e.clientY }; }, true);
+
+  /* ------------------------------------------------------------------ */
+  /* Frame bridge                                                        */
+  /*                                                                     */
+  /* A viewer opened inside an iframe only covers that iframe. To fill   */
+  /* the window, each ancestor promotes the <iframe> element to the top  */
+  /* layer, sized to its own viewport, and asks its parent to do the     */
+  /* same, up to the top frame.                                          */
+  /*                                                                     */
+  /* Child → parent: window.postMessage({ __fsw: { op, ... } }).          */
+  /* The parent finds the <iframe> by matching event.source.             */
+  /* An "expand" request is honoured only if the same random nonce also  */
+  /* arrives through the extension's background (runtime messaging),    */
+  /* so a page or ad iframe cannot make itself cover the window.         */
+  /* ------------------------------------------------------------------ */
+  const FSW = '__fsw';
+  const NONCE_TTL = 5000;
+  const authNonces = new Map();     // nonce -> expiry time (from background)
+  const pendingExpand = new Map();  // nonce -> { frame, expiry } (from postMessage)
+  const framePrevPopover = new WeakMap();
+  let expandedFrame = null;         // child <iframe> currently filling this frame
+  let expandedSelf = false;         // this frame asked its parent to fill the window
+
+  const newNonce = () => (crypto.randomUUID ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join('-'));
+
+  function postToParent(data) {
+    try { window.parent.postMessage({ [FSW]: data }, '*'); } catch (_) { /* ignore */ }
+  }
+  function postToFrame(frame, data) {
+    try { frame.contentWindow.postMessage({ [FSW]: data }, '*'); } catch (_) { /* ignore */ }
+  }
+  function frameForSource(source) {
+    if (!source) return null;
+    for (const f of document.querySelectorAll('iframe, frame')) {
+      if (f.contentWindow === source) return f;
+    }
+    return null;
+  }
+
+  function requestExpandSelf() {
+    if (IS_TOP || expandedSelf) return;
+    expandedSelf = true;
+    const nonce = newNonce();
+    try {
+      Promise.resolve(api.runtime.sendMessage({ type: 'fsw-auth', nonce })).catch(() => {});
+    } catch (_) { /* ignore */ }
+    postToParent({ op: 'expand', nonce });
+  }
+
+  function collapseSelf() {
+    if (IS_TOP || !expandedSelf) return;
+    expandedSelf = false;
+    postToParent({ op: 'collapse' });
+  }
+
+  function tryExpand(nonce) {
+    const pending = pendingExpand.get(nonce);
+    const authExpiry = authNonces.get(nonce);
+    if (!pending || !authExpiry) return;
+    pendingExpand.delete(nonce);
+    authNonces.delete(nonce);
+    const now = Date.now();
+    if (authExpiry < now || pending.expiry < now || !pending.frame.isConnected) return;
+    expandFrame(pending.frame);
+  }
+
+  function pruneNonces() {
+    const now = Date.now();
+    for (const [k, exp] of authNonces) if (exp < now) authNonces.delete(k);
+    for (const [k, p] of pendingExpand) if (p.expiry < now) pendingExpand.delete(k);
+  }
+
+  function expandFrame(frame) {
+    if (expandedFrame === frame) return;
+    if (expandedFrame) collapseFrame();
+    if (viewer) viewer.close();
+    hideHover();
+    expandedFrame = frame;
+    framePrevPopover.set(frame, frame.getAttribute('popover'));
+    frame.setAttribute('data-fsw-frame', '');
+    raiseTopLayer(frame);
+    try { frame.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+    requestExpandSelf();   // propagate up to the top frame
+  }
+
+  function collapseFrame() {
+    const frame = expandedFrame;
+    if (!frame) return;
+    expandedFrame = null;
+    try { if (frame.matches(':popover-open')) frame.hidePopover(); } catch (_) { /* ignore */ }
+    const prev = framePrevPopover.get(frame);
+    if (prev == null) frame.removeAttribute('popover');
+    else frame.setAttribute('popover', prev);
+    frame.removeAttribute('data-fsw-frame');
+    collapseSelf();
+  }
+
+  /** Ask the script inside `frame` to open media (at `point`, in this frame's coordinates). */
+  function forwardOpen(frame, point) {
+    let x = -1, y = -1;
+    if (point && point.x >= 0) {
+      const r = frame.getBoundingClientRect();
+      const cs = getComputedStyle(frame);
+      x = point.x - r.left - frame.clientLeft - (parseFloat(cs.paddingLeft) || 0);
+      y = point.y - r.top - frame.clientTop - (parseFloat(cs.paddingTop) || 0);
+    }
+    postToFrame(frame, { op: 'open-at', x, y });
+  }
+
+  const keyEvent = (key) => ({
+    key, isComposing: false, ctrlKey: false, metaKey: false, altKey: false,
+    preventDefault() {}, stopImmediatePropagation() {}
+  });
+
+  /** Close whatever viewer is open in this frame or below it. */
+  function closeAll() {
+    if (viewer) viewer.close();
+    else if (expandedFrame) postToFrame(expandedFrame, { op: 'close' });
+  }
+
+  window.addEventListener('message', (e) => {
+    const d = e.data && typeof e.data === 'object' ? e.data[FSW] : null;
+    if (!d || typeof d.op !== 'string') return;
+
+    // Commands from our parent frame.
+    if (!IS_TOP && e.source === window.parent) {
+      switch (d.op) {
+        case 'open-at':
+          if (!openAuto({ x: Number(d.x), y: Number(d.y) })) notify('noMedia');
+          break;
+        case 'key':
+          if (viewer) viewer.key(keyEvent(String(d.key)));
+          else if (expandedFrame) postToFrame(expandedFrame, d);
+          break;
+        case 'close':
+          closeAll();
+          break;
+      }
+      return;
+    }
+
+    // Requests from one of our child frames.
+    const frame = frameForSource(e.source);
+    if (!frame) return;
+    switch (d.op) {
+      case 'expand':
+        if (typeof d.nonce === 'string') {
+          pruneNonces();
+          pendingExpand.set(d.nonce, { frame, expiry: Date.now() + NONCE_TTL });
+          tryExpand(d.nonce);
+        }
+        break;
+      case 'collapse':
+        if (expandedFrame === frame) collapseFrame();
+        break;
+      case 'notify':
+        if (d.key === 'noMedia' || d.key === 'videoGone') notify(d.key);
+        break;
+    }
+  });
+
+  // While a child iframe fills this frame, keyboard focus may still be here
+  // (e.g. the viewer was opened with the shortcut): forward viewer keys.
+  const FORWARD_KEYS = new Set(['Escape', ' ', 'k', 'K', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+    'PageUp', 'PageDown', 'Home', 'End', '+', '=', '-', '_', '0', '1', 'f', 'F', 'o', 'O', 'Backspace']);
+  window.addEventListener('keydown', (e) => {
+    if (!expandedFrame || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !FORWARD_KEYS.has(e.key)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    postToFrame(expandedFrame, { op: 'key', key: e.key });
+  }, true);
+
+  /* ------------------------------------------------------------------ */
+  /* Messages from the background (context menu, toolbar button, shortcut) */
+  /* ------------------------------------------------------------------ */
+  api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (!msg || typeof msg.type !== 'string') return;
+    switch (msg.type) {
+      case 'fsw-auth':
+        // Broadcast to every frame; only the parent holding the matching
+        // postMessage request acts on it.
+        if (typeof msg.nonce === 'string') {
+          pruneNonces();
+          authNonces.set(msg.nonce, Date.now() + NONCE_TTL);
+          tryExpand(msg.nonce);
+        }
+        return;
+      case 'fsw-open-url': openViewer({ kind: 'image', url: msg.url }); break;
+      case 'fsw-open-video': {
+        const m = findVideo(msg.url);
+        if (m) openViewer(m); else notify('noMedia');
+        break;
+      }
+      case 'fsw-open-point': if (!openAuto(lastContext)) notify('noMedia'); break;
+      case 'fsw-open-auto':
+        if (viewer || expandedFrame) closeAll();
+        else if (!openAuto()) notify('noMedia');
+        break;
+      default: return;
+    }
+    sendResponse({ ok: true });
+  });
+})();

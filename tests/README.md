@@ -1,0 +1,46 @@
+# Tests
+
+Test pages load `firefox/content.js` and `firefox/content.css` directly, with `stub.js` (or an inline stub) standing in for the WebExtension APIs (`browser.i18n`, `browser.storage`, `browser.runtime`). Shadow roots are forced to `open` so the tests can inspect the viewer. They run in Chromium; they check the content-script logic, not Firefox itself.
+
+## Assets
+
+- `big.png` — 1600×900 image
+- `small.gif` — 80×60 animated GIF
+- `clip.webm` — 640×360, 6 s test video
+
+## Single-frame pages (no server needed)
+
+Open with Chrome headless and dump the DOM; each page appends a `<pre id="result">` report:
+
+```sh
+google-chrome --headless=new --allow-file-access-from-files --autoplay-policy=no-user-gesture-required \
+  --window-size=1280,720 --virtual-time-budget=8000 --dump-dom file://$PWD/tests/video.html
+```
+
+| Page | Covers |
+|---|---|
+| `test.html` | Image viewer: window-sized overlay, GIF upscaling, navigation, actual size, close, auto-open |
+| `hover.html` | Floating button position/hiding (DuckDuckGo-like grid, Instagram-like overlays, `stopPropagation` pages) |
+| `video.html` | Video viewer: top-layer promotion inside a transformed/clipped container, play/pause (Space, click), time label, player restyling, gallery, restore on close |
+
+## Multi-origin pages (iframes)
+
+These need three origins. From the repository root:
+
+```sh
+python3 -m http.server 8001 --bind 127.0.0.1 &
+python3 -m http.server 8002 --bind 127.0.0.1 &
+python3 -m http.server 8003 --bind 127.0.0.1 &
+npm install puppeteer     # or set PUPPETEER_MODULE to an existing install
+node tests/run-iframe.cjs # top.html → mid.html (8002) → player.html (8003)
+node tests/run-hover.cjs  # top2.html + preview.html
+```
+
+`CHROME_PATH` can point to a Chrome binary; otherwise Puppeteer's bundled browser is used.
+
+| Script | Covers |
+|---|---|
+| `run-iframe.cjs` | Image behind a player iframe is not picked; forged `expand` requests are ignored; shortcut expands nested cross-origin iframes to the full window; key forwarding; Esc restores |
+| `run-hover.cjs` | Floating button inside a nested iframe (real mouse); YouTube-like hover preview ignored in favour of the thumbnail; viewer closes with a message when the site hides the video |
+
+Headless Chrome with `--virtual-time-budget` stalls `postMessage` between out-of-process iframes, so the multi-origin tests use Puppeteer in real time.

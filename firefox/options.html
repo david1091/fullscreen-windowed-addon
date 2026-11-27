@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Fullscreen Windowed</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 14px/1.45 system-ui, sans-serif; margin: 16px; min-width: 360px; }
+    h1 { font-size: 16px; margin: 0 0 14px; }
+    label { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+    input[type=number] { width: 72px; }
+    input[type=range] { flex: 1; }
+    .keys { margin-top: 16px; font-size: 12px; opacity: .7; }
+    #saved { font-size: 12px; color: #2a8a3e; opacity: 0; transition: opacity .2s; }
+    #saved.on { opacity: 1; }
+  </style>
+</head>
+<body>
+  <h1 data-i18n="optTitle"></h1>
+  <label><input type="checkbox" id="hoverButton"> <span data-i18n="optHover"></span></label>
+  <label><span data-i18n="optMinSize"></span> <input type="number" id="minSize" min="16" max="2000" step="10"></label>
+  <label><input type="checkbox" id="upscale"> <span data-i18n="optUpscale"></span></label>
+  <label><input type="checkbox" id="pixelated"> <span data-i18n="optPixelated"></span></label>
+  <label><span data-i18n="optBg"></span> <input type="range" id="bgOpacity" min="0" max="100" step="1"> <output id="bgOut"></output></label>
+  <div id="saved" data-i18n="optSaved"></div>
+  <p class="keys" data-i18n="optKeys"></p>
+  <script src="options.js"></script>
+</body>
+</html>
