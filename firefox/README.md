@@ -1,4 +1,4 @@
-# Fullscreen Windowed — Firefox (v0.5.0)
+# Fullscreen Windowed — Firefox (v0.5.1)
 
 Shows any image, GIF or video filling **the whole browser window**, not the monitor.
 
@@ -31,7 +31,7 @@ A temporary add-on is removed when Firefox closes. For a permanent install, sign
 | Fit to window / actual size | 0 / 1, or double-click |
 | Pan enlarged media | Drag, ↑ ↓ |
 | Open the original in a new tab | O (not available for streamed `blob:` videos) |
-| Close | Esc or click the background |
+| Close | Esc (or the key set in Options) or the ✕ button. Clicking outside the media does not close the viewer |
 
 For videos, the toolbar shows elapsed / total time (or LIVE for live streams) and a timeline with played and buffered progress. Live streams with a rewind buffer can be seeked within it (the hover time is shown as an offset from the live edge); the timeline is hidden when the video can't be seeked. The toolbar and cursor auto-hide after 2.5 s without mouse movement.
 
@@ -51,6 +51,8 @@ Opened from the popup or `about:addons` → Fullscreen Windowed → Options (in 
 UI languages: English (default) and Spanish.
 
 ## Technical notes
+- Media detection looks inside shadow roots (`openOrClosedShadowRoot`, available to Firefox content scripts, so closed roots too). If the hit test finds nothing, the `<video>` elements inside the layers under the pointer are checked by geometry, which catches videos with `pointer-events: none` or buried under many overlays. A video promoted from a shadow root gets a copy of the `content.css` video rule injected into that root, because document stylesheets don't reach it.
+- The floating button goes in the top-right corner of the media's *visible* rectangle (clipped by the viewport and by ancestors with `overflow` other than `visible`), and is moved down until the spot is not covered by something outside the player (sticky header, cookie banner).
 - `common.js` holds what background, content script, options and popup share: default settings, default keymap, key-combo format and ignore-rule matching. Key combos are `[Ctrl+][Alt+][Meta+][Shift+]Key`; single printable characters are matched by the character itself (no Shift, letters case-insensitive), so `+` works on any layout.
 - Ignore state: content scripts ask the background (`fsw-status`) because an iframe cannot read its top page's URL; the background pushes `fsw-ignored` when the tab URL or the ignore list changes.
 - Manifest V3 (Firefox 140+). Code uses `browser ?? chrome` so the Chrome port is nearly direct.
@@ -75,6 +77,7 @@ UI languages: English (default) and Spanish.
 - If a site hides or removes a video while it is in the viewer, the viewer closes with a message instead of showing an empty screen.
 
 ## Changelog
+- **0.5.1** — Floating button always placed on the visible, uncovered part of the media (sticky headers, cookie bars and clipping players such as ok.ru no longer push it off the video); videos inside shadow DOM (including closed roots), with `pointer-events: none` or under many overlay layers are detected (vkvideo.ru-style players); clicking outside the media no longer closes the viewer.
 - **0.5.0** — Toolbar popup (Maximize / Ignore this page / Options); configurable skip seconds; customizable viewer keys and global shortcut; ignored pages list (domain, wildcard and exact-page rules) that disables the floating button, shortcut and context menu; options page opens in a tab.
 - **0.4.0** — Video timeline (click or drag to seek, hover time preview, buffered progress, live DVR window); ±5 s skip buttons and J / L / Shift+arrow shortcuts (also forwarded into iframes).
 - **0.3.0** — Iframe support (nested and cross-origin embedded players: Vimeo, YouTube embeds, video hosts); image behind a player iframe no longer picked; YouTube hover previews ignored; viewer closes with a message if the site removes the video.

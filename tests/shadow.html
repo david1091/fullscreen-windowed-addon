@@ -1,0 +1,91 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<script>
+const _as = Element.prototype.attachShadow;
+Element.prototype.attachShadow = function(o){ return _as.call(this,{...o,mode:'open'}); };
+window.requestAnimationFrame = cb => setTimeout(cb, 16);
+let listener;
+window.browser = { i18n:{getMessage:k=>k}, storage:{local:{get:async d=>d}, onChanged:{addListener(){}}}, runtime:{onMessage:{addListener(f){listener=f}}} };
+</script>
+<link rel="stylesheet" href="../firefox/content.css">
+<style>
+ body{margin:0;font:14px sans-serif;height:3000px}
+ /* ok.ru-like: sticky header and a cookie bar overlapping the top of the player */
+ header{position:fixed;top:0;left:0;right:0;height:70px;background:#333;z-index:1000}
+ .cookies{position:fixed;top:40px;left:200px;width:420px;height:46px;background:#666;z-index:1001}
+ .clip{position:absolute;left:20px;top:40px;width:560px;height:315px;overflow:hidden;background:#000}
+ .clip video{display:block;width:560px;height:420px;margin-top:-50px}   /* taller than its box */
+ .clip .link{position:absolute;right:10px;top:10px;color:#fff}
+ /* deep overlays + pointer-events:none video */
+ .deep{position:absolute;left:640px;top:120px;width:480px;height:270px}
+ .deep video{width:100%;height:100%;pointer-events:none}
+ .deep div{position:absolute;inset:0}
+ /* shadow-DOM player */
+ #sp{position:absolute;left:20px;top:420px;width:480px;height:270px;display:block}
+</style></head>
+<body>
+<div class="clip"><video id="v1" src="clip.webm" muted playsinline></video><a class="link" href="#">Link</a></div>
+<header></header><div class="cookies"></div>
+<div class="deep" id="deep"><video id="v2" src="clip.webm" muted playsinline></video></div>
+<shadow-player id="sp"></shadow-player>
+<script>
+// 20 nested overlay layers over v2
+let d=document.getElementById('deep'); for(let i=0;i<20;i++){const c=document.createElement('div'); d.append(c); d=c;}
+// shadow player: video + a control overlay inside the shadow root
+const sr=document.getElementById('sp').attachShadow({mode:'closed'});
+sr.innerHTML='<style>:host{display:block}video{width:100%;height:100%;display:block}.ov{position:absolute;inset:0}</style><div style="position:relative;width:100%;height:100%"><video src="clip.webm" muted playsinline></video><div class="ov"></div></div>';
+</script>
+<script src="../firefox/common.js"></script><script src="../firefox/content.js"></script>
+<script>
+const out=[]; const log=s=>out.push(s); const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const R=el=>{const r=el.getBoundingClientRect();return `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`};
+const move=(x,y)=>document.elementFromPoint(x,y).dispatchEvent(new MouseEvent('mousemove',{clientX:x,clientY:y,bubbles:true}));
+const hover=()=>{const h=document.querySelector('fsw-hover');if(!h||getComputedStyle(h).display==='none')return null;const r=h.getBoundingClientRect();return{x:r.left,y:r.top,w:r.width,h:r.height,host:h};};
+const topAt=(x,y)=>document.elementFromPoint(x,y);
+const norm=s=>s.replace(/\/\*[\s\S]*?\*\//g,'').replace(/\s+/g,'');
+window.onload = async () => {
+ try {
+  await wait(400);
+  // 1. ok.ru-like
+  move(300,250); await wait(80);
+  let b=hover();
+  log('clip video: '+(b?`button at ${b.x},${b.y}`:'no button')+' (visible video 20..580 x 70..355, header to y=70, cookies to y=86 for x 200..620)');
+  if(b){ const t=topAt(b.x+b.w/2,b.y+b.h/2); log('  element under button center: '+t.localName+' inside video box: '+(b.y>=70&&b.x+b.w<=580&&b.y+b.h<=355));
+    move(b.x+b.w/2,b.y+b.h/2); await wait(80); log('  still shown with pointer on it: '+!!hover());
+    b.host.shadowRoot.querySelector('button').click(); await wait(300);
+    const v1=document.getElementById('v1'); log('  click opens: viewer='+!!document.querySelector('fsw-viewer')+' video='+R(v1));
+    // background click does not close
+    window.dispatchEvent(new KeyboardEvent('keydown',{key:'-'})); window.dispatchEvent(new KeyboardEvent('keydown',{key:'-'})); await wait(50);
+    log('  zoomed out: video='+R(v1)+' (5,5 is background)');
+    const pausedBefore=v1.paused;
+    const st=document.querySelector('fsw-viewer').shadowRoot.querySelector('.stage');
+    st.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,button:0,clientX:5,clientY:5,bubbles:true}));
+    st.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,button:0,clientX:5,clientY:5,bubbles:true})); await wait(100);
+    log('  click on background: viewer still open='+!!document.querySelector('fsw-viewer')+' playState unchanged='+(v1.paused===pausedBefore));
+    window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); await wait(100);
+  }
+  // 2. deep overlays + pointer-events:none
+  move(880,250); await wait(80);
+  b=hover(); log('deep/pointer-events:none video: '+(b?`button at ${b.x},${b.y}`:'no button'));
+  // 3. shadow DOM
+  move(260,550); await wait(80);
+  b=hover(); log('shadow video: '+(b?`button at ${b.x},${b.y}`:'no button'));
+  if(b){
+    b.host.shadowRoot.querySelector('button').click(); await wait(300);
+    const v3=sr.querySelector('video');
+    const st=sr.querySelector('style[data-fsw], style:last-of-type');
+    log('  open: viewer='+!!document.querySelector('fsw-viewer')+' video='+R(v3)+' popover='+v3.matches(':popover-open'));
+    const css=await (await fetch('../firefox/content.css')).text();
+    const rule=css.slice(css.indexOf('video[data-fsw-video][data-fsw-video] {'), css.indexOf('/* An <iframe>'));
+    log('  shadow style matches content.css: '+(norm(st.textContent)===norm(rule)));
+    window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); await wait(100);
+    log('  closed: video='+R(v3)+' styles left in shadow root='+sr.querySelectorAll('style').length);
+  }
+  // 4. shortcut with pointer over the shadow player
+  move(260,560); await wait(50);
+  listener({type:'fsw-open-auto'},{},()=>{}); await wait(300);
+  log('shortcut over shadow player opens video: '+sr.querySelector('video').hasAttribute('data-fsw-video'));
+  window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); await wait(100);
+ } catch(e){ log('ERR '+e.stack); }
+ const pre=document.createElement('pre'); pre.id='result'; pre.textContent=out.join('\n'); document.body.append(pre);
+};
+</script></body></html>

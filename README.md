@@ -6,7 +6,7 @@ A browser extension that shows images, GIFs and videos **full screen inside the 
 
 | Browser | Folder | Version | State |
 |---|---|---|---|
-| Firefox | [`firefox/`](firefox/) | 0.5.0 | Images, GIFs, videos (including embedded/iframe players), video timeline and skip, custom keys, ignored pages |
+| Firefox | [`firefox/`](firefox/) | 0.5.1 | Images, GIFs, videos (including embedded/iframe players), video timeline and skip, custom keys, ignored pages |
 | Chrome | — | — | Planned (the code already uses `browser ?? chrome`) |
 
 See [`firefox/README.md`](firefox/README.md) for features, installation, keyboard shortcuts, technical notes and the changelog.

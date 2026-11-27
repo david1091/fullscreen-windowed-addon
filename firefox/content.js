@@ -200,6 +200,47 @@
 
   const isFrame = (el) => el instanceof HTMLIFrameElement || (el instanceof HTMLElement && el.localName === 'frame');
 
+  /* Shadow DOM: many players put their <video> inside a shadow root, often a
+   * closed one. Firefox lets content scripts open closed roots through
+   * openOrClosedShadowRoot. */
+  function shadowOf(el) {
+    if (isOurs(el)) return null;
+    try { return el.openOrClosedShadowRoot || el.shadowRoot || null; } catch (_) { return null; }
+  }
+  const composedParent = (el) => el.parentElement || (el.parentNode && el.parentNode.host) || null;
+  function composedContains(a, b) {
+    for (let n = b; n; n = composedParent(n)) if (n === a) return true;
+    return false;
+  }
+
+  /** elementsFromPoint that also looks inside shadow roots (topmost first). */
+  function deepElementsFromPoint(x, y, root = document, out = [], seen = new Set()) {
+    let els;
+    try { els = root.elementsFromPoint(x, y); } catch (_) { return out; }
+    for (const el of els) {
+      if (seen.has(el)) continue;
+      // A shadow root also returns the outer elements (retargeted): those are
+      // handled at the outer level.
+      if (root !== document && el.getRootNode() !== root) continue;
+      seen.add(el);
+      const sr = shadowOf(el);
+      if (sr) deepElementsFromPoint(x, y, sr, out, seen);   // the host's contents are drawn above it
+      out.push(el);
+    }
+    return out;
+  }
+
+  /** querySelectorAll that also looks inside shadow roots. */
+  function deepQueryAll(selector, root = document, out = []) {
+    out.push(...root.querySelectorAll(selector));
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const sr = shadowOf(n);
+      if (sr) deepQueryAll(selector, sr, out);
+    }
+    return out;
+  }
+
   function mediaFromElement(el) {
     if (!el || isOurs(el)) return null;
     if (el instanceof HTMLVideoElement) {
@@ -232,7 +273,7 @@
    */
   function mediaAt(x, y, { backgrounds = true, depth = 15 } = {}) {
     if (x < 0 || y < 0) return null;
-    const els = document.elementsFromPoint(x, y);
+    const els = deepElementsFromPoint(x, y);
     let n = 0;
     for (const el of els) {
       if (isOurs(el)) continue;
@@ -244,6 +285,27 @@
       if (backgrounds) {
         const url = bgUrl(el);
         if (url) return { kind: 'image', url, el };
+      }
+    }
+    return videoUnder(x, y, els);
+  }
+
+  /* Fallback for players whose <video> is not hit-testable: it has
+   * pointer-events:none, or is buried under more control layers than the
+   * depth limit. Look for a video inside the elements under the pointer,
+   * starting from the topmost (smallest) ones, i.e. the player's own layers. */
+  function videoUnder(x, y, els) {
+    for (const el of els) {
+      if (isOurs(el)) continue;
+      if (isFrame(el)) return null;           // never pick what is behind an iframe
+      if (el === document.body || el === document.documentElement) break;
+      for (const v of el.getElementsByTagName('video')) {
+        const r = v.getBoundingClientRect();
+        if (!r.width || !r.height || x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+        const cs = getComputedStyle(v);
+        if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+        const m = mediaFromElement(v);
+        if (m) return m;
       }
     }
     return null;
@@ -259,7 +321,7 @@
   function collectPageMedia() {
     const seen = new Set();
     const out = [];
-    for (const el of document.querySelectorAll('img, video')) {
+    for (const el of deepQueryAll('img, video')) {
       if (el instanceof HTMLVideoElement) {
         const r = el.getBoundingClientRect();
         const m = mediaFromElement(el);   // null for ignored preview players
@@ -349,6 +411,53 @@
       pointer-events:none;opacity:0;transition:opacity .1s ease}
     .timeline:hover .tip,.timeline.scrubbing .tip{opacity:1}
     [hidden]{display:none!important}
+  `;
+
+  // Document stylesheets (content.css) do not reach inside shadow roots, so a
+  // <video> living in one gets this copy of the rule. Keep it in sync with
+  // the video rules of content.css (tests/shadow.html checks they match).
+  const SHADOW_VIDEO_CSS = `
+    video[data-fsw-video][data-fsw-video] {
+      position: fixed !important;
+      inset: auto !important;
+      left: 0 !important;
+      top: 0 !important;
+      width: var(--fsw-w, 100vw) !important;
+      height: var(--fsw-h, 100vh) !important;
+      min-width: 0 !important;
+      min-height: 0 !important;
+      max-width: none !important;
+      max-height: none !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+      box-sizing: content-box !important;
+      transform-origin: 0 0 !important;
+      transform: var(--fsw-t, none) !important;
+      translate: none !important;
+      rotate: none !important;
+      scale: none !important;
+      object-fit: contain !important;
+      object-position: center !important;
+      z-index: 2147483647 !important;
+      display: block !important;
+      visibility: visible !important;
+      opacity: var(--fsw-o, 1) !important;
+      filter: none !important;
+      clip-path: none !important;
+      mask: none !important;
+      overflow: visible !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      outline: none !important;
+      pointer-events: none !important;
+      transition: none !important;
+      animation: none !important;
+    }
+    
+    video[data-fsw-video][data-fsw-video]::backdrop {
+      background: transparent !important;
+    }
   `;
 
   let viewer = null;
@@ -524,8 +633,9 @@
         this.drag = null;
         this.stage.classList.remove('panning');
         if (e.type !== 'pointerup' || d.moved) return;
-        if (!this.isOnMedia(e.clientX, e.clientY)) this.close();
-        else if (this.video) this.togglePlay();   // click on a video: pause / resume
+        // Click on a video: pause / resume. Clicks on the background do not
+        // close the viewer (only the close key or button do).
+        if (this.video && this.isOnMedia(e.clientX, e.clientY)) this.togglePlay();
       };
       this.stage.addEventListener('pointerup', endDrag);
       this.stage.addEventListener('pointercancel', endDrag);
@@ -660,6 +770,12 @@
       if (!v.isConnected) { this.mediaFailed(); return; }
       this.video = v;
       this.videoPrevPopover = v.getAttribute('popover');
+      const root = v.getRootNode();
+      if (root instanceof ShadowRoot) {
+        this.shadowStyle = document.createElement('style');
+        this.shadowStyle.textContent = SHADOW_VIDEO_CSS;
+        root.append(this.shadowStyle);
+      }
       v.setAttribute('data-fsw-video', '');
       this.writeVideoVars();
 
@@ -751,6 +867,7 @@
       if (this.videoPrevPopover === null) v.removeAttribute('popover');
       else v.setAttribute('popover', this.videoPrevPopover);
       v.removeAttribute('data-fsw-video');
+      if (this.shadowStyle) { this.shadowStyle.remove(); this.shadowStyle = null; }
       for (const p of ['--fsw-w', '--fsw-h', '--fsw-t', '--fsw-o']) v.style.removeProperty(p);
       if (v.getAttribute('style') === '') v.removeAttribute('style');
     }
@@ -1079,7 +1196,7 @@
   function findVideo(url) {
     const m = mediaAt(lastContext.x, lastContext.y, { backgrounds: false });
     if (m && m.kind === 'video') return m;
-    for (const v of document.querySelectorAll('video')) {
+    for (const v of deepQueryAll('video')) {
       if (url && (v.currentSrc === url || v.src === url)) return mediaFromElement(v);
     }
     return null;
@@ -1184,15 +1301,68 @@
     const m = mediaAt(lastMouse.x, lastMouse.y, { backgrounds: false, depth: 15 });
     if (!m || m.kind === 'frame' || !isBigEnough(m.el)) return hideHover();
 
-    // Visible part of the media, clipped to the viewport.
-    const r = m.el.getBoundingClientRect();
+    const vis = visibleRect(m.el);
+    if (vis.right - vis.left < BTN + INSET * 2 || vis.bottom - vis.top < BTN + INSET * 2) return hideHover();
+    const spot = buttonSpot(m.el, vis);
+    showHoverAt(spot.x, spot.y, m);
+  }
+
+  /* Part of an element that is actually on screen: clipped to the viewport
+   * and to ancestors that clip their content (overflow other than visible),
+   * e.g. a player box smaller than its <video>. */
+  function visibleRect(el) {
+    const r = el.getBoundingClientRect();
     const vw = document.documentElement.clientWidth || window.innerWidth;
     const vh = document.documentElement.clientHeight || window.innerHeight;
-    const left = Math.max(r.left, 0), right = Math.min(r.right, vw);
-    const topEdge = Math.max(r.top, 0), bottom = Math.min(r.bottom, vh);
-    if (right - left < BTN + INSET * 2 || bottom - topEdge < BTN + INSET * 2) return hideHover();
+    const view = { left: Math.max(r.left, 0), top: Math.max(r.top, 0), right: Math.min(r.right, vw), bottom: Math.min(r.bottom, vh) };
+    const c = { ...view };
+    for (let a = composedParent(el), i = 0; a && a !== document.documentElement && i < 40; a = composedParent(a), i++) {
+      if (a === document.body) continue;    // its overflow applies to the viewport
+      const cs = getComputedStyle(a);
+      const clipX = cs.overflowX !== 'visible', clipY = cs.overflowY !== 'visible';
+      if (clipX || clipY) {
+        const ar = a.getBoundingClientRect();
+        if (clipX) { c.left = Math.max(c.left, ar.left); c.right = Math.min(c.right, ar.right); }
+        if (clipY) { c.top = Math.max(c.top, ar.top); c.bottom = Math.min(c.bottom, ar.bottom); }
+      }
+      if (cs.position === 'fixed') break;   // fixed boxes escape their ancestors' clipping
+    }
+    // Absolutely positioned media can escape an ancestor we treated as
+    // clipping; if that leaves nothing, trust the viewport rectangle.
+    const tooSmall = c.right - c.left < BTN + INSET * 2 || c.bottom - c.top < BTN + INSET * 2;
+    return tooSmall ? view : c;
+  }
 
-    showHoverAt(right - BTN - INSET, topEdge + INSET, m);
+  /* The player: the highest ancestor that is about the size of the media
+   * (its controls and overlays live inside it). */
+  function playerRoot(el) {
+    const r = el.getBoundingClientRect();
+    const TOL = 80;
+    let root = composedParent(el) || el;
+    for (let a = composedParent(el), i = 0; a && a !== document.body && i < 12; a = composedParent(a), i++) {
+      const ar = a.getBoundingClientRect();
+      if (ar.left < r.left - TOL || ar.top < r.top - TOL || ar.right > r.right + TOL || ar.bottom > r.bottom + TOL) break;
+      root = a;
+    }
+    return root;
+  }
+
+  /* Top-right corner of the visible media, moved down past anything that is
+   * not part of the player (sticky headers, cookie banners...) so the button
+   * is always reachable. */
+  function buttonSpot(el, vis) {
+    const x = vis.right - BTN - INSET;
+    const first = vis.top + INSET;
+    const root = playerRoot(el);
+    const free = (px, py) => {
+      const top = deepElementsFromPoint(px, py).find((e) => !isOurs(e));
+      return !!top && (top === el || composedContains(root, top));
+    };
+    const last = vis.bottom - BTN - INSET;
+    for (let y = first, i = 0; y <= last && i < 40; y += 8, i++) {
+      if (free(x + BTN / 2, y + 2) && free(x + BTN / 2, y + BTN - 2)) return { x, y };
+    }
+    return { x, y: first };
   }
 
   // Listen on window in the capture phase: it runs before any page handler,

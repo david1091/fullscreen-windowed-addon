@@ -22,6 +22,7 @@ google-chrome --headless=new --allow-file-access-from-files --autoplay-policy=no
 | `test.html` | Image viewer: window-sized overlay, GIF upscaling, navigation, actual size, close, auto-open |
 | `hover.html` | Floating button position/hiding (DuckDuckGo-like grid, Instagram-like overlays, `stopPropagation` pages) |
 | `settings.html` | Settings applied live: custom skip seconds (button icon/tooltip, seeking), custom viewer keys and the Esc fallback, ignored page hides the floating button |
+| `shadow.html` | Floating button on the visible, uncovered part of a clipped video under a sticky header and cookie bar; videos in a shadow root, with `pointer-events:none` under 20 overlays; shadow-root video promoted with the injected CSS (checked against `content.css`); background click does not close |
 | `video.html` | Video viewer: top-layer promotion inside a transformed/clipped container, play/pause (Space, click), time label, timeline click/drag seek, ±5 s buttons and J / L / Shift+← keys, player restyling, gallery, restore on close |
 
 ## Multi-origin pages (iframes)
