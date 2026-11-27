@@ -12,6 +12,7 @@
   const IS_TOP = window.top === window;
 
   const api = globalThis.browser ?? globalThis.chrome;
+  const shared = globalThis.fswShared;   // common.js, loaded before this script
   const t = (key, subs) => {
     try { return api.i18n.getMessage(key, subs) || key; } catch (_) { return key; }
   };
@@ -19,27 +20,46 @@
   /* ------------------------------------------------------------------ */
   /* Settings                                                            */
   /* ------------------------------------------------------------------ */
-  const DEFAULTS = {
-    hoverButton: true,   // floating button over images and videos
-    minSize: 100,        // minimum size (px) for media to be considered
-    upscale: true,       // enlarge small media to fill the window
-    pixelated: false,    // crisp (pixel-art) scaling when enlarging images
-    bgOpacity: 92        // viewer background opacity (%)
-  };
+  const DEFAULTS = shared.DEFAULTS;   // see common.js
   const settings = { ...DEFAULTS };
+  let keyActions = shared.reverseKeymap(DEFAULTS.keymap);   // combo -> viewer action
+  // True when the tab's page matches the user's ignore list: no floating
+  // button and the shortcut does nothing. The background decides, since an
+  // iframe cannot read its top page's URL.
+  let pageIgnored = false;
+
+  function settingsChanged() {
+    keyActions = shared.reverseKeymap(settings.keymap);
+    if (!settings.hoverButton || pageIgnored) hideHover();
+    if (viewer) viewer.applySettings();
+  }
+
+  function refreshIgnored() {
+    try {
+      Promise.resolve(api.runtime.sendMessage({ type: 'fsw-status' }))
+        .then((r) => { if (r && typeof r.ignored === 'boolean') setIgnored(r.ignored); })
+        .catch(() => {});
+    } catch (_) { /* no background (tests) */ }
+  }
+
+  function setIgnored(v) {
+    pageIgnored = v;
+    if (v) hideHover();
+  }
+
   try {
     Promise.resolve(api.storage.local.get(DEFAULTS))
-      .then((s) => { Object.assign(settings, s); })
+      .then((s) => { Object.assign(settings, s); settingsChanged(); })
       .catch(() => {});
     api.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
       for (const [k, { newValue }] of Object.entries(changes)) {
         if (k in DEFAULTS) settings[k] = newValue ?? DEFAULTS[k];
       }
-      if (!settings.hoverButton) hideHover();
-      if (viewer) viewer.applySettings();
+      settingsChanged();
     });
   } catch (_) { /* storage unavailable: keep defaults */ }
+  refreshIgnored();
 
   /* ------------------------------------------------------------------ */
   /* Helpers                                                             */
@@ -90,7 +110,8 @@
     txt.setAttribute('text-anchor', 'middle');
     txt.setAttribute('fill', 'currentColor');
     txt.setAttribute('stroke', 'none');
-    txt.setAttribute('font-size', '9.5');
+    const digits = String(secs).length;
+    txt.setAttribute('font-size', digits < 2 ? '9.5' : digits < 3 ? '8' : '6');
     txt.setAttribute('font-weight', '700');
     txt.setAttribute('font-family', 'system-ui, sans-serif');
     txt.textContent = String(secs);
@@ -118,7 +139,18 @@
     return hh ? `${hh}:${p(mm)}:${p(ss)}` : `${mm}:${p(ss)}`;
   }
 
-  const SKIP_SECS = 5;   // seek step for the ±5 s buttons and J / L keys
+  // Seek step of the skip buttons / keys (seconds).
+  const skipSecs = () => clamp(Math.round(Number(settings.skipSeconds)) || DEFAULTS.skipSeconds, 1, 3600);
+
+  // Label of the first key bound to a viewer action, for button tooltips.
+  function keyHint(action) {
+    const combo = (shared.normalizeKeymap(settings.keymap)[action] || [])[0];
+    return combo ? shared.comboLabel(combo, { Space: t('keySpace') }) : '';
+  }
+  const withHint = (label, action) => {
+    const k = keyHint(action);
+    return k ? `${label} (${k})` : label;
+  };
 
   // Put an element in the browser's top layer when supported, so it sits above
   // any z-index, transform or modal the page may use. Calling it again on an
@@ -355,25 +387,31 @@
       const style = document.createElement('style');
       style.textContent = VIEWER_CSS;
 
-      const btn = (ico, title, fn, cls = '') =>
-        h('button', { class: cls, title, 'aria-label': title, type: 'button', onclick: (e) => { e.stopPropagation(); fn(); } },
+      // Tooltips (with the bound key) are filled in by updateTitles().
+      this.titled = [];
+      const btn = (ico, title, fn, cls = '') => {
+        const [label, action] = Array.isArray(title) ? title : [title, ''];
+        const b = h('button', { class: cls, type: 'button', onclick: (e) => { e.stopPropagation(); fn(); } },
           [typeof ico === 'string' ? document.createTextNode(ico) : ico]);
+        this.titled.push([b, label, action]);
+        return b;
+      };
 
       this.stage = h('div', { class: 'stage' });
       this.spinner = h('div', { class: 'msg', hidden: '' }, [h('div', { class: 'spinner' })]);
       this.error = h('div', { class: 'msg', hidden: '', text: t('loadError') });
 
       // Gallery navigation
-      this.btnPrev = btn(icon(ICONS.prev), `${t('prev')} (←)`, () => this.step(-1));
+      this.btnPrev = btn(icon(ICONS.prev), [t('prev'), 'prev'], () => this.step(-1));
       this.counter = h('span', { class: 'label' });
-      this.btnNext = btn(icon(ICONS.next), `${t('next')} (→)`, () => this.step(1));
+      this.btnNext = btn(icon(ICONS.next), [t('next'), 'next'], () => this.step(1));
       this.sepNav = h('span', { class: 'sep' });
       this.navEls = [this.btnPrev, this.counter, this.btnNext, this.sepNav];
 
       // Video time controls
-      this.btnBack = btn(skipIcon(-1, SKIP_SECS), `${t('skipBack', [String(SKIP_SECS)])} (J)`, () => this.skip(-SKIP_SECS), 'skip-back');
-      this.btnPlay = btn(icon(ICONS.play, { fill: true }), `${t('play')} (${t('keySpace')})`, () => this.togglePlay(), 'play');
-      this.btnFwd = btn(skipIcon(1, SKIP_SECS), `${t('skipFwd', [String(SKIP_SECS)])} (L)`, () => this.skip(SKIP_SECS), 'skip-fwd');
+      this.btnBack = btn(skipIcon(-1, skipSecs()), '', () => this.skip(-skipSecs()), 'skip-back');
+      this.btnPlay = btn(icon(ICONS.play, { fill: true }), '', () => this.togglePlay(), 'play');
+      this.btnFwd = btn(skipIcon(1, skipSecs()), '', () => this.skip(skipSecs()), 'skip-fwd');
       this.timeLabel = h('span', { class: 'label time' });
       this.sepVideo = h('span', { class: 'sep' });
       this.videoEls = [this.btnBack, this.btnPlay, this.btnFwd, this.timeLabel, this.sepVideo];
@@ -393,15 +431,15 @@
       this.bar = h('div', { class: 'bar', role: 'toolbar' }, [
         ...this.navEls,
         ...this.videoEls,
-        btn(icon(ICONS.minus), `${t('zoomOut')} (−)`, () => this.zoomCenter(1 / 1.25)),
+        btn(icon(ICONS.minus), [t('zoomOut'), 'zoomOut'], () => this.zoomCenter(1 / 1.25)),
         this.zoomLabel,
-        btn(icon(ICONS.plus), `${t('zoomIn')} (+)`, () => this.zoomCenter(1.25)),
-        btn(icon(ICONS.fit), `${t('fit')} (0)`, () => this.fit()),
-        btn('1:1', `${t('actual')} (1)`, () => this.zoomTo(1)),
+        btn(icon(ICONS.plus), [t('zoomIn'), 'zoomIn'], () => this.zoomCenter(1.25)),
+        btn(icon(ICONS.fit), [t('fit'), 'fit'], () => this.fit()),
+        btn('1:1', [t('actual'), 'actual'], () => this.zoomTo(1)),
         h('span', { class: 'sep' }),
         this.dims,
-        this.btnOpen = btn(icon(ICONS.open), `${t('openTab')} (O)`, () => this.openInTab()),
-        btn(icon(ICONS.close), `${t('close')} (Esc)`, () => this.close())
+        this.btnOpen = btn(icon(ICONS.open), [t('openTab'), 'openTab'], () => this.openInTab()),
+        btn(icon(ICONS.close), [t('close'), 'close'], () => this.close())
       ]);
 
       this.root = h('div', { class: 'root', tabindex: '-1', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('extName') },
@@ -417,7 +455,23 @@
 
     applySettings() {
       this.bg.style.opacity = String(clamp(Number(settings.bgOpacity) || 0, 0, 100) / 100);
+      const secs = skipSecs();
+      if (this.skipShown !== secs) {
+        this.skipShown = secs;
+        this.btnBack.replaceChildren(skipIcon(-1, secs));
+        this.btnFwd.replaceChildren(skipIcon(1, secs));
+      }
+      this.updateTitles();
       if (this.nw) { this.fitMode ? this.fit() : this.apply(); }
+    }
+
+    updateTitles() {
+      const secs = String(skipSecs());
+      const set = (b, title) => { b.title = title; b.setAttribute('aria-label', title); };
+      for (const [b, label, action] of this.titled) if (label) set(b, withHint(label, action));
+      set(this.btnBack, withHint(t('skipBack', [secs]), 'skipBack'));
+      set(this.btnFwd, withHint(t('skipFwd', [secs]), 'skipFwd'));
+      this.updatePlay();
     }
 
     /* ---------- events ---------- */
@@ -488,47 +542,45 @@
     }
 
     key(e) {
-      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
-      const PAN = 0.15;
-      let handled = true;
-      switch (e.key) {
-        case 'Escape': this.close(); break;
-        case ' ': case 'k': case 'K':
-          if (this.video) this.togglePlay();
-          else if (e.key === ' ') this.step(1);
-          else handled = false;
-          break;
-        case 'j': case 'J':
-          if (this.video) this.skip(-SKIP_SECS); else handled = false;
-          break;
-        case 'l': case 'L':
-          if (this.video) this.skip(SKIP_SECS); else handled = false;
-          break;
-        // Shift + arrows seek the video; plain arrows move through the gallery.
-        case 'ArrowLeft':
-          if (e.shiftKey && this.video) this.skip(-SKIP_SECS); else this.step(-1);
-          break;
-        case 'ArrowRight':
-          if (e.shiftKey && this.video) this.skip(SKIP_SECS); else this.step(1);
-          break;
-        case 'PageUp': case 'Backspace': this.step(-1); break;
-        case 'PageDown': this.step(1); break;
-        case 'Home': this.go(0); break;
-        case 'End': this.go(this.items.length - 1); break;
-        case 'ArrowUp': this.pan(0, this.stageH() * PAN); break;
-        case 'ArrowDown': this.pan(0, -this.stageH() * PAN); break;
-        case '+': case '=': this.zoomCenter(1.25); break;
-        case '-': case '_': this.zoomCenter(1 / 1.25); break;
-        case '0': case 'f': case 'F': this.fit(); break;
-        case '1': this.zoomTo(1); break;
-        case 'o': case 'O': this.openInTab(); break;
-        default: handled = false;
-      }
-      if (handled) {
+      if (e.isComposing) return;
+      if (this.handleCombo(shared.comboFromEvent(e))) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        this.wake();
       }
+    }
+
+    /** Run the viewer action bound to a key combo; true if handled. */
+    handleCombo(combo) {
+      let action = keyActions.get(combo);
+      if (!action && combo === 'Escape') action = 'close';   // always a way out
+      if (!action) return false;
+      const PAN = 0.15;
+      const v = !!this.video;
+      switch (action) {
+        case 'close': this.close(); return true;
+        case 'playPause':
+          if (v) this.togglePlay();
+          else if (combo === 'Space') this.step(1);   // images: Space shows the next one
+          else return false;
+          break;
+        // On images the skip keys move through the gallery instead.
+        case 'skipBack': if (v) this.skip(-skipSecs()); else this.step(-1); break;
+        case 'skipFwd': if (v) this.skip(skipSecs()); else this.step(1); break;
+        case 'prev': this.step(-1); break;
+        case 'next': this.step(1); break;
+        case 'first': this.go(0); break;
+        case 'last': this.go(this.items.length - 1); break;
+        case 'panUp': this.pan(0, this.stageH() * PAN); break;
+        case 'panDown': this.pan(0, -this.stageH() * PAN); break;
+        case 'zoomIn': this.zoomCenter(1.25); break;
+        case 'zoomOut': this.zoomCenter(1 / 1.25); break;
+        case 'fit': this.fit(); break;
+        case 'actual': this.zoomTo(1); break;
+        case 'openTab': this.openInTab(); break;
+        default: return false;
+      }
+      this.wake();
+      return true;
     }
 
     wake() {
@@ -717,9 +769,9 @@
 
     updatePlay() {
       const v = this.video;
-      if (!v) return;
+      if (!v || !this.btnPlay) return;
       const playing = !v.paused && !v.ended;
-      const label = `${playing ? t('pause') : t('play')} (${t('keySpace')})`;
+      const label = withHint(playing ? t('pause') : t('play'), 'playPause');
       this.btnPlay.replaceChildren(playing ? icon(ICONS.pause) : icon(ICONS.play, { fill: true }));
       this.btnPlay.title = label;
       this.btnPlay.setAttribute('aria-label', label);
@@ -1125,7 +1177,7 @@
 
   function updateHover() {
     hover.raf = 0;
-    if (!settings.hoverButton || viewer || lastMouse.x < 0) return hideHover();
+    if (!settings.hoverButton || pageIgnored || viewer || lastMouse.x < 0) return hideHover();
     const top = document.elementFromPoint(lastMouse.x, lastMouse.y);
     if (top && top === hover.host) return; // pointer is on the button itself
     // Video players stack many control layers over the <video>: look deep.
@@ -1147,7 +1199,7 @@
   // so sites that stop event propagation (e.g. Instagram) cannot hide it.
   window.addEventListener('mousemove', (e) => {
     lastMouse = { x: e.clientX, y: e.clientY };
-    if (settings.hoverButton && !viewer) scheduleHover();
+    if (settings.hoverButton && !pageIgnored && !viewer) scheduleHover();
   }, { capture: true, passive: true });
   window.addEventListener('mouseout', (e) => { if (!e.relatedTarget) hideHover(); }, true);
   window.addEventListener('scroll', () => { if (hover.shown) scheduleHover(); }, { capture: true, passive: true });
@@ -1263,11 +1315,6 @@
     postToFrame(frame, { op: 'open-at', x, y });
   }
 
-  const keyEvent = (key, shiftKey = false) => ({
-    key, shiftKey, isComposing: false, ctrlKey: false, metaKey: false, altKey: false,
-    preventDefault() {}, stopImmediatePropagation() {}
-  });
-
   /** Close whatever viewer is open in this frame or below it. */
   function closeAll() {
     if (viewer) viewer.close();
@@ -1285,7 +1332,7 @@
           if (!openAuto({ x: Number(d.x), y: Number(d.y) })) notify('noMedia');
           break;
         case 'key':
-          if (viewer) viewer.key(keyEvent(String(d.key), d.shift === true));
+          if (viewer) viewer.handleCombo(String(d.combo));
           else if (expandedFrame) postToFrame(expandedFrame, d);
           break;
         case 'close':
@@ -1317,14 +1364,13 @@
 
   // While a child iframe fills this frame, keyboard focus may still be here
   // (e.g. the viewer was opened with the shortcut): forward viewer keys.
-  const FORWARD_KEYS = new Set(['Escape', ' ', 'k', 'K', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
-    'PageUp', 'PageDown', 'Home', 'End', '+', '=', '-', '_', '0', '1', 'f', 'F', 'o', 'O', 'Backspace',
-    'j', 'J', 'l', 'L']);
   window.addEventListener('keydown', (e) => {
-    if (!expandedFrame || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !FORWARD_KEYS.has(e.key)) return;
+    if (!expandedFrame || e.isComposing) return;
+    const combo = shared.comboFromEvent(e);
+    if (!keyActions.has(combo) && combo !== 'Escape') return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    postToFrame(expandedFrame, { op: 'key', key: e.key, shift: e.shiftKey });
+    postToFrame(expandedFrame, { op: 'key', combo });
   }, true);
 
   /* ------------------------------------------------------------------ */
@@ -1352,6 +1398,9 @@
       case 'fsw-open-auto':
         if (viewer || expandedFrame) closeAll();
         else if (!openAuto()) notify('noMedia');
+        break;
+      case 'fsw-ignored':
+        setIgnored(msg.ignored === true);
         break;
       default: return;
     }

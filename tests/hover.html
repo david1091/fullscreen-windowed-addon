@@ -16,7 +16,7 @@ window.browser = { i18n:{getMessage:k=>k}, storage:{local:{get:async d=>d}, onCh
  <div class="tile" id="ig"><div><div><div><div><img src="small.gif"></div></div></div></div>
    <div class="ov"><div style="position:absolute;inset:0"><div style="position:absolute;inset:0"></div></div></div></div>
 </div>
-<script src="../firefox/content.js"></script>
+<script src="../firefox/common.js"></script><script src="../firefox/content.js"></script>
 <script>
 // stop propagation on document, like some SPAs
 document.addEventListener('mousemove', e => e.stopPropagation(), true);

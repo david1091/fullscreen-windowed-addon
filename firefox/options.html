@@ -2,28 +2,117 @@
 <html>
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fullscreen Windowed</title>
   <style>
-    :root { color-scheme: light dark; }
-    body { font: 14px/1.45 system-ui, sans-serif; margin: 16px; min-width: 360px; }
-    h1 { font-size: 16px; margin: 0 0 14px; }
-    label { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
-    input[type=number] { width: 72px; }
+    :root {
+      color-scheme: light dark;
+      --bg: #f9f9fb; --card: #ffffff; --fg: #15141a; --muted: #5b5b66; --line: rgba(0,0,0,.1);
+      --chip: #eeeef2; --chip-fg: #15141a; --accent: #0061e0; --accent-fg: #fff; --ok: #2a8a3e; --warn: #b4550c;
+      --rec: #fff4d6;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #1c1b22; --card: #2b2a33; --fg: #fbfbfe; --muted: #b0b0b8; --line: rgba(255,255,255,.12);
+        --chip: #3a3944; --chip-fg: #fbfbfe; --accent: #00ddff; --accent-fg: #15141a; --ok: #54ffbd; --warn: #ffbd4f;
+        --rec: #4a3f1c; }
+    }
+    * { box-sizing: border-box; }
+    body { font: 14px/1.45 system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--fg); }
+    main { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { font-size: 20px; margin: 0 0 18px; }
+    section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin: 0 0 16px; }
+    h2 { font-size: 15px; margin: 0 0 8px; }
+    p.help { margin: 4px 0 10px; color: var(--muted); font-size: 12.5px; }
+    code { font: 12px ui-monospace, monospace; background: var(--chip); padding: 1px 5px; border-radius: 4px; }
+    label.row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+    input[type=number] { width: 80px; }
     input[type=range] { flex: 1; }
-    .keys { margin-top: 16px; font-size: 12px; opacity: .7; }
-    #saved { font-size: 12px; color: #2a8a3e; opacity: 0; transition: opacity .2s; }
+    input, button { font: inherit; color: inherit; }
+    input[type=text], input[type=number] { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+    button { background: var(--chip); color: var(--chip-fg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+    button:hover { filter: brightness(.96); }
+    button.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+    button.link { background: none; border: 0; padding: 4px 6px; color: var(--accent); }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    table { width: 100%; border-collapse: collapse; }
+    td { padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: middle; }
+    tr:first-child td { border-top: 0; }
+    td.act { width: 42%; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip { display: inline-flex; align-items: center; gap: 2px; background: var(--chip); border: 1px solid var(--line);
+      border-radius: 6px; padding: 2px 2px 2px 8px; font: 12.5px ui-monospace, monospace; }
+    .chip button { border: 0; background: none; padding: 0 6px; line-height: 1.4; opacity: .7; }
+    .chip button:hover { opacity: 1; }
+    .add { padding: 2px 8px; font-size: 12.5px; }
+    .add.recording { background: var(--rec); }
+    .empty { color: var(--muted); font-size: 12.5px; font-style: italic; }
+    .inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .inline input[type=text] { flex: 1; min-width: 200px; }
+    #shortcut { width: 200px; text-align: center; cursor: pointer; }
+    #shortcut.recording { background: var(--rec); }
+    .note { font-size: 12.5px; min-height: 1.4em; margin: 6px 0 0; }
+    .note.ok { color: var(--ok); }
+    .note.warn { color: var(--warn); }
+    ul.rules { list-style: none; margin: 10px 0 0; padding: 0; }
+    ul.rules li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+    ul.rules li:first-child { border-top: 0; }
+    ul.rules li span { flex: 1; font: 13px ui-monospace, monospace; overflow-wrap: anywhere; }
+    #saved { position: fixed; right: 16px; bottom: 16px; background: var(--ok); color: #fff; padding: 6px 12px;
+      border-radius: 6px; font-size: 12.5px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    @media (prefers-color-scheme: dark) { #saved { color: #15141a; } }
     #saved.on { opacity: 1; }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
+<main>
   <h1 data-i18n="optTitle"></h1>
-  <label><input type="checkbox" id="hoverButton"> <span data-i18n="optHover"></span></label>
-  <label><span data-i18n="optMinSize"></span> <input type="number" id="minSize" min="16" max="2000" step="10"></label>
-  <label><input type="checkbox" id="upscale"> <span data-i18n="optUpscale"></span></label>
-  <label><input type="checkbox" id="pixelated"> <span data-i18n="optPixelated"></span></label>
-  <label><span data-i18n="optBg"></span> <input type="range" id="bgOpacity" min="0" max="100" step="1"> <output id="bgOut"></output></label>
-  <div id="saved" data-i18n="optSaved"></div>
-  <p class="keys" data-i18n="optKeys"></p>
-  <script src="options.js"></script>
+
+  <section>
+    <h2 data-i18n="optGeneral"></h2>
+    <label class="row"><input type="checkbox" id="hoverButton"> <span data-i18n="optHover"></span></label>
+    <label class="row"><span data-i18n="optMinSize"></span> <input type="number" id="minSize" min="16" max="2000" step="10"></label>
+    <label class="row"><input type="checkbox" id="upscale"> <span data-i18n="optUpscale"></span></label>
+    <label class="row"><input type="checkbox" id="pixelated"> <span data-i18n="optPixelated"></span></label>
+    <label class="row"><span data-i18n="optBg"></span> <input type="range" id="bgOpacity" min="0" max="100" step="1"> <output id="bgOut"></output></label>
+  </section>
+
+  <section>
+    <h2 data-i18n="optVideo"></h2>
+    <label class="row"><span data-i18n="optSkip"></span> <input type="number" id="skipSeconds" min="1" max="600" step="1"></label>
+  </section>
+
+  <section>
+    <h2 data-i18n="optShortcutTitle"></h2>
+    <p class="help" data-i18n="optShortcutHelp"></p>
+    <div class="inline">
+      <input type="text" id="shortcut" readonly>
+      <button type="button" id="shortcutReset" data-i18n="optReset"></button>
+    </div>
+    <p class="note" id="shortcutNote"></p>
+  </section>
+
+  <section>
+    <h2 data-i18n="optKeysTitle"></h2>
+    <p class="help" data-i18n="optKeysHelp"></p>
+    <table><tbody id="keys"></tbody></table>
+    <p class="note" id="keysNote"></p>
+    <button type="button" id="keysReset" data-i18n="optKeysReset"></button>
+  </section>
+
+  <section>
+    <h2 data-i18n="optIgnoreTitle"></h2>
+    <p class="help" id="ignoreHelp"></p>
+    <form class="inline" id="ignoreForm">
+      <input type="text" id="ignoreInput" autocomplete="off" spellcheck="false">
+      <button type="submit" class="primary" data-i18n="optAdd"></button>
+    </form>
+    <ul class="rules" id="rules"></ul>
+    <p class="empty" id="rulesEmpty" data-i18n="optIgnoreEmpty"></p>
+  </section>
+</main>
+<div id="saved" data-i18n="optSaved"></div>
+<script src="common.js"></script>
+<script src="options.js"></script>
 </body>
 </html>

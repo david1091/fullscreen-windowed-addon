@@ -1,0 +1,83 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<script>
+// Stub with a working storage.onChanged and a background that answers fsw-status.
+const _as = Element.prototype.attachShadow;
+Element.prototype.attachShadow = function(o){ return _as.call(this,{...o,mode:'open'}); };
+window.requestAnimationFrame = cb => setTimeout(cb, 16);
+const store = { skipSeconds: 2, keymap: null };
+const changeListeners = [];
+let onMsg, ignoredAnswer = true;
+window.browser = {
+  i18n: { getMessage: (k, s) => s ? `${k}[${s.join(',')}]` : k },
+  storage: {
+    local: { get: async (d) => { const o = { ...d }; for (const k in store) if (store[k] != null) o[k] = store[k]; return o; } },
+    onChanged: { addListener(f) { changeListeners.push(f); } }
+  },
+  runtime: {
+    onMessage: { addListener(f) { onMsg = f; } },
+    sendMessage: async (m) => m.type === 'fsw-status' ? { ignored: ignoredAnswer } : undefined
+  }
+};
+function setStore(obj) {
+  const changes = {};
+  for (const [k, v] of Object.entries(obj)) { store[k] = v; changes[k] = { newValue: v }; }
+  for (const f of changeListeners) f(changes, 'local');
+}
+</script>
+<link rel="stylesheet" href="../firefox/content.css">
+<style>body{margin:0;padding:40px} video{width:480px;height:270px}</style></head>
+<body>
+<video id="v" src="clip.webm" muted playsinline></video>
+<script src="../firefox/common.js"></script><script src="../firefox/content.js"></script>
+<script>
+const out=[]; const log=s=>out.push(s); const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const key=(k,o={})=>window.dispatchEvent(new KeyboardEvent('keydown',{key:k,...o}));
+const hoverShown=()=>{const h=document.querySelector('fsw-hover');return !!h&&getComputedStyle(h).display!=='none';};
+const move=(x,y)=>document.elementFromPoint(x,y).dispatchEvent(new MouseEvent('mousemove',{clientX:x,clientY:y,bubbles:true}));
+window.onload = async () => {
+ try {
+  const v=document.getElementById('v'); await wait(400);
+  // Ignored page: no floating button
+  move(200,150); await wait(80);
+  log('ignored: hover='+hoverShown());
+  onMsg({type:'fsw-ignored',ignored:false},{},()=>{});
+  move(210,150); await wait(80);
+  log('not ignored: hover='+hoverShown());
+  onMsg({type:'fsw-ignored',ignored:true},{},()=>{}); await wait(30);
+  log('ignored again: hover='+hoverShown());
+
+  // Custom skip seconds
+  onMsg({type:'fsw-open-auto'},{},()=>{}); await wait(400);
+  const sr=document.querySelector('fsw-viewer').shadowRoot;
+  const fwd=()=>sr.querySelector('button.skip-fwd'), back=()=>sr.querySelector('button.skip-back');
+  log('skip=2: icon='+fwd().querySelector('text').textContent+' title='+fwd().title);
+  fwd().click(); await wait(150); log('fwd: t='+v.currentTime.toFixed(2));
+  setStore({skipSeconds:3}); await wait(50);
+  log('skip=3: icon='+fwd().querySelector('text').textContent+' back='+back().title);
+  key('l'); await wait(150); log('L: t='+v.currentTime.toFixed(2));
+  setStore({skipSeconds:15}); await wait(50);
+  log('skip=15: icon='+fwd().querySelector('text').textContent+' fontSize='+fwd().querySelector('text').getAttribute('font-size'));
+  setStore({skipSeconds:1});
+
+  // Custom keymap: skipFwd only on X, close moved to Q, playPause on P
+  const km=JSON.parse(JSON.stringify(fswShared.DEFAULT_KEYMAP));
+  km.skipFwd=['X']; km.close=['Q']; km.playPause=['P']; km.fit=['0'];
+  setStore({keymap:km}); await wait(50);
+  v.currentTime=1; await wait(100);
+  key('l'); await wait(100); log('L after remap: t='+v.currentTime.toFixed(2));
+  key('x'); await wait(100); log('x: t='+v.currentTime.toFixed(2)+' title='+fwd().title);
+  key('k'); await wait(100); log('k (unbound): paused='+v.paused);
+  key('P',{shiftKey:true}); await wait(300); log('Shift+P: paused='+v.paused+' play='+sr.querySelector('button.play').title);
+  key('p'); await wait(100);
+  key('q'); await wait(100); log('q closes: viewer='+!!document.querySelector('fsw-viewer'));
+  onMsg({type:'fsw-open-auto'},{},()=>{}); await wait(300);
+  key('Escape'); await wait(100); log('Esc fallback closes: viewer='+!!document.querySelector('fsw-viewer'));
+  // Escape assigned to another action: no longer closes
+  km.fit=['Escape']; setStore({keymap:km}); await wait(50);
+  onMsg({type:'fsw-open-auto'},{},()=>{}); await wait(300);
+  key('Escape'); await wait(100); log('Esc bound to fit: viewer='+!!document.querySelector('fsw-viewer'));
+  key('q'); await wait(100);
+ } catch(e){ log('ERR '+e.stack); }
+ const pre=document.createElement('pre'); pre.id='result'; pre.textContent=out.join('\n'); document.body.append(pre);
+};
+</script></body></html>

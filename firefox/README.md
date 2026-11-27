@@ -1,4 +1,4 @@
-# Fullscreen Windowed — Firefox (v0.4.0)
+# Fullscreen Windowed — Firefox (v0.5.0)
 
 Shows any image, GIF or video filling **the whole browser window**, not the monitor.
 
@@ -14,14 +14,18 @@ A temporary add-on is removed when Firefox closes. For a permanent install, sign
 - **Right-click an image → "View image window-fullscreen"**.
 - **Right-click a video → "View video window-fullscreen"** (only where the site shows Firefox's own menu; on players with a custom menu, such as YouTube, use the floating button or the shortcut).
 - **Right-click the page → "Open page media viewer"** (also detects CSS background images).
-- **Alt+Shift+F** or the **toolbar icon**: opens the media under the cursor (or the largest visible one); toggles the viewer closed if already open.
+- **Alt+Shift+F** (customizable): opens the media under the cursor (or the largest visible one); toggles the viewer closed if already open.
+- **Toolbar button** → popup with three entries:
+  - **Maximize**: same as the shortcut (works even on ignored pages).
+  - **Ignore this page / Stop ignoring this page**: adds an exact-page rule to the ignore list, or removes every rule that matches the current page (the popup shows which rule is responsible).
+  - **Options**.
 
 ## Inside the viewer
 | Action | Control |
 |---|---|
 | Previous / next media on the page | ← → (or the buttons) |
 | Play / pause video | Space, K, click on the video, or the ▶/❚❚ button |
-| Skip 5 s back / forward | J / L, Shift+← / Shift+→, or the ⟲5 / ⟳5 buttons |
+| Skip back / forward (5 s by default) | J / L, Shift+← / Shift+→, or the ⟲ / ⟳ buttons |
 | Seek to any point | Click or drag the timeline above the toolbar (hover shows the time) |
 | Zoom | Mouse wheel, + / − |
 | Fit to window / actual size | 0 / 1, or double-click |
@@ -32,11 +36,23 @@ A temporary add-on is removed when Firefox closes. For a permanent install, sign
 For videos, the toolbar shows elapsed / total time (or LIVE for live streams) and a timeline with played and buffered progress. Live streams with a rewind buffer can be seeked within it (the hover time is shown as an offset from the live edge); the timeline is hidden when the video can't be seeked. The toolbar and cursor auto-hide after 2.5 s without mouse movement.
 
 ## Options
-`about:addons` → Fullscreen Windowed → Options: floating button, minimum media size, upscale small media, crisp (pixel-art) scaling for images, background opacity.
+Opened from the popup or `about:addons` → Fullscreen Windowed → Options (in a tab):
+- **General**: floating button, minimum media size, upscale small media, crisp (pixel-art) scaling for images, background opacity.
+- **Video**: seconds skipped by the skip buttons / keys (1–600; the number is drawn in the button icons).
+- **Shortcut to open the viewer**: click the box and press a new combination (must include Ctrl or Alt). Saved with `commands.update`, so it is the same setting as about:addons → ⚙ → Manage Extension Shortcuts. Combinations Firefox rejects are reported.
+- **Keys inside the viewer**: every action (close, play/pause, skip, previous/next, first/last, zoom, fit, actual size, pan, open original) can have any number of keys. A key belongs to one action only: assigning it elsewhere moves it, and the page says so. Esc always closes the viewer unless it is assigned to another action. Toolbar tooltips show the current key.
+- **Ignored pages**: on matching pages the floating button, the keyboard shortcut and the context-menu entries are disabled; the popup's *Maximize* still works. Rule formats:
+  - `example.com` — the site and all its subdomains (`*.example.com` is the same)
+  - `example.com/videos/*` — URL pattern; `*` matches anything, scheme optional
+  - `www.example.com/page?id=1` — that exact page (`#hash` ignored); pasting a full URL stores it in this form
+
+  The check uses the tab's top-level URL, so it also covers embedded players in iframes, and follows single-page navigation (YouTube etc.).
 
 UI languages: English (default) and Spanish.
 
 ## Technical notes
+- `common.js` holds what background, content script, options and popup share: default settings, default keymap, key-combo format and ignore-rule matching. Key combos are `[Ctrl+][Alt+][Meta+][Shift+]Key`; single printable characters are matched by the character itself (no Shift, letters case-insensitive), so `+` works on any layout.
+- Ignore state: content scripts ask the background (`fsw-status`) because an iframe cannot read its top page's URL; the background pushes `fsw-ignored` when the tab URL or the ignore list changes.
 - Manifest V3 (Firefox 140+). Code uses `browser ?? chrome` so the Chrome port is nearly direct.
 - **Images** are rendered in a new `<img>` inside the viewer (top layer via the Popover API, closed Shadow DOM).
 - **Videos** are not cloned: the page's own `<video>` element is promoted to the top layer with the Popover API. This keeps streaming players (MediaSource / `blob:` URLs: YouTube, Instagram, X…) working and preserves playback position, audio and state. On close it returns to its place with the page's styles untouched.
@@ -59,6 +75,7 @@ UI languages: English (default) and Spanish.
 - If a site hides or removes a video while it is in the viewer, the viewer closes with a message instead of showing an empty screen.
 
 ## Changelog
+- **0.5.0** — Toolbar popup (Maximize / Ignore this page / Options); configurable skip seconds; customizable viewer keys and global shortcut; ignored pages list (domain, wildcard and exact-page rules) that disables the floating button, shortcut and context menu; options page opens in a tab.
 - **0.4.0** — Video timeline (click or drag to seek, hover time preview, buffered progress, live DVR window); ±5 s skip buttons and J / L / Shift+arrow shortcuts (also forwarded into iframes).
 - **0.3.0** — Iframe support (nested and cross-origin embedded players: Vimeo, YouTube embeds, video hosts); image behind a player iframe no longer picked; YouTube hover previews ignored; viewer closes with a message if the site removes the video.
 - **0.2.0** — Video support (hover button, context menu, shortcut, gallery navigation mixing images and videos); play/pause button, Space/K and click-to-toggle; elapsed/total time display.

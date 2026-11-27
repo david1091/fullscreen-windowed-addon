@@ -13,7 +13,7 @@ window.browser = { i18n:{getMessage:k=>k}, storage:{local:{get:async d=>d}, onCh
 <img src="big.png" style="width:200px">
 <div class="player"><video id="v" src="clip.webm" muted loop playsinline style="background:red"></video>
   <div class="ov"><div class="ov"><div class="ov"></div></div></div></div>
-<script src="../firefox/content.js"></script>
+<script src="../firefox/common.js"></script><script src="../firefox/content.js"></script>
 <script>
 const out=[]; const log=s=>out.push(s); const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const R=el=>{const r=el.getBoundingClientRect();return `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`};

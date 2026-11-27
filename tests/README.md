@@ -1,6 +1,6 @@
 # Tests
 
-Test pages load `firefox/content.js` and `firefox/content.css` directly, with `stub.js` (or an inline stub) standing in for the WebExtension APIs (`browser.i18n`, `browser.storage`, `browser.runtime`). Shadow roots are forced to `open` so the tests can inspect the viewer. They run in Chromium; they check the content-script logic, not Firefox itself.
+Test pages load `firefox/common.js`, `firefox/content.js` and `firefox/content.css` directly, with `stub.js` (or an inline stub) standing in for the WebExtension APIs (`browser.i18n`, `browser.storage`, `browser.runtime`). Shadow roots are forced to `open` so the tests can inspect the viewer. They run in Chromium; they check the content-script logic, not Firefox itself.
 
 ## Assets
 
@@ -21,6 +21,7 @@ google-chrome --headless=new --allow-file-access-from-files --autoplay-policy=no
 |---|---|
 | `test.html` | Image viewer: window-sized overlay, GIF upscaling, navigation, actual size, close, auto-open |
 | `hover.html` | Floating button position/hiding (DuckDuckGo-like grid, Instagram-like overlays, `stopPropagation` pages) |
+| `settings.html` | Settings applied live: custom skip seconds (button icon/tooltip, seeking), custom viewer keys and the Esc fallback, ignored page hides the floating button |
 | `video.html` | Video viewer: top-layer promotion inside a transformed/clipped container, play/pause (Space, click), time label, timeline click/drag seek, ±5 s buttons and J / L / Shift+← keys, player restyling, gallery, restore on close |
 
 ## Multi-origin pages (iframes)

@@ -3,7 +3,7 @@
   "name": "__MSG_extName__",
   "short_name": "Fullscreen Windowed",
   "description": "__MSG_extDescription__",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "default_locale": "en",
 
   "icons": {
@@ -18,13 +18,13 @@
   "host_permissions": ["<all_urls>"],
 
   "background": {
-    "scripts": ["background.js"]
+    "scripts": ["common.js", "background.js"]
   },
 
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "js": ["common.js", "content.js"],
       "css": ["content.css"],
       "all_frames": true,
       "match_about_blank": true,
@@ -34,6 +34,7 @@
 
   "action": {
     "default_title": "__MSG_actionTitle__",
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
@@ -50,7 +51,7 @@
 
   "options_ui": {
     "page": "options.html",
-    "open_in_tab": false
+    "open_in_tab": true
   },
 
   "browser_specific_settings": {
