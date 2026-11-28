@@ -462,6 +462,10 @@
 
   let viewer = null;
 
+  const LIVE_MIN_WINDOW = 30;       // s: shorter rewind windows are not worth a timeline
+  const LIVE_SEEK_TIMEOUT = 5000;   // ms: a live seek that has not completed by then failed
+  const NO_SEEK = new WeakSet();    // videos whose live seeks failed (only applies while live)
+
   class Viewer {
     constructor(items, index) {
       this.items = items;
@@ -899,37 +903,83 @@
       if (!v) return;
       const d = v.duration;
       const cur = this.scrub ? this.scrub.time : v.currentTime;
-      this.timeLabel.textContent = d === Infinity
+      this.timeLabel.textContent = this.isLive()
         ? `${fmtTime(cur)} · ${t('live')}`
         : `${fmtTime(cur)} / ${fmtTime(d)}`;
       this.updateTimeline(cur);
     }
 
     /* ---------- seeking ---------- */
-    // Seekable span of the video: [0, duration] for normal files, the
-    // seekable window for live streams with a rewind buffer (DVR); null when
-    // the video cannot be seeked (yet).
+    // Live stream: duration is Infinity, or an absurd finite value that some
+    // players (e.g. Twitch) use instead, far beyond the playback position.
+    isLive() {
+      const v = this.video;
+      if (!v) return false;
+      const d = v.duration;
+      if (d === Infinity) return true;
+      return Number.isFinite(d) && d > 1e6 && d > 100 * Math.max(v.currentTime, 3600);
+    }
+
+    // Seekable span of the video: [0, duration] for normal files, the rewind
+    // window (DVR) for live streams that have one; null when the video
+    // cannot be seeked, so the timeline is hidden and the skip controls are
+    // disabled.
     seekRange() {
       const v = this.video;
       if (!v) return null;
       const d = v.duration;
-      if (Number.isFinite(d) && d > 0) return { start: 0, end: d };
+      if (!this.isLive()) return Number.isFinite(d) && d > 0 ? { start: 0, end: d } : null;
+      if (NO_SEEK.has(v)) return null;
+      // An absurd duration makes the browser report [0, duration] as seekable: meaningless.
+      if (d !== Infinity) return null;
+      let start, end;
       try {
         const sr = v.seekable;
-        if (sr && sr.length) {
-          const start = sr.start(0), end = sr.end(sr.length - 1);
-          if (Number.isFinite(end) && end > start) return { start, end };
+        if (!sr || !sr.length) return null;
+        start = sr.start(0); end = sr.end(sr.length - 1);
+      } catch (_) { return null; }
+      if (!Number.isFinite(end) || end - start < LIVE_MIN_WINDOW) return null;
+      // Without a rewind window declared by the player, MediaSource reports
+      // [0, end of buffer] (or just the buffer): only what is already
+      // downloaded can be played, and seeking earlier stalls the stream.
+      try {
+        const b = v.buffered;
+        if (b && b.length) {
+          const bStart = b.start(0), bEnd = b.end(b.length - 1);
+          const endIsBuffer = Math.abs(end - bEnd) < 1;
+          if (endIsBuffer && (start === 0 || start >= bStart - 1) && bStart > 1) {
+            if (end - Math.max(start, bStart) < LIVE_MIN_WINDOW) return null;
+            start = Math.max(start, bStart);      // only the buffered part is reachable
+          }
         }
       } catch (_) { /* ignore */ }
-      return null;
+      return end - start >= LIVE_MIN_WINDOW ? { start, end } : null;
     }
 
     seekTo(time) {
       const v = this.video, r = this.seekRange();
       if (!v || !r) return;
       time = clamp(time, r.start, r.end);
+      const before = v.currentTime;
       try { v.currentTime = time; } catch (_) { return; }
+      if (this.isLive()) this.watchLiveSeek(v, before);
       this.updateTime();
+    }
+
+    // Safety net for live streams that report a rewind window they cannot
+    // actually serve: if the seek does not complete, go back to where we
+    // were (or the live edge) and stop offering the timeline for this video.
+    watchLiveSeek(v, before) {
+      clearTimeout(this.liveSeekTimer);
+      this.liveSeekTimer = setTimeout(() => {
+        if (this.video !== v || this.scrub) return;
+        if (!v.seeking && v.readyState >= 2) return;      // seek completed
+        NO_SEEK.add(v);
+        let target = before;
+        try { if (v.buffered.length) target = clamp(before, v.buffered.start(0), v.buffered.end(v.buffered.length - 1)); } catch (_) { /* ignore */ }
+        try { v.currentTime = target; } catch (_) { /* ignore */ }
+        this.updateTime();
+      }, LIVE_SEEK_TIMEOUT);
     }
 
     skip(delta) {
@@ -977,7 +1027,7 @@
       const time = this.timeAtX(clientX);
       if (time === null) return;
       const r = this.seekRange();
-      this.tip.textContent = fmtTime(r.start ? time - r.end : time);   // live: offset from the live edge
+      this.tip.textContent = this.isLive() ? `−${fmtTime(r.end - time)}` : fmtTime(time);   // live: offset from the live edge
       const tl = this.timeline.getBoundingClientRect(), tr = this.track.getBoundingClientRect();
       const half = (this.tip.offsetWidth || 40) / 2;
       const x = clamp(clientX, tr.left, tr.right) - tl.left;
@@ -1131,6 +1181,7 @@
       this.token++;
       clearTimeout(this.idleTimer);
       clearTimeout(this.spinTimer);
+      clearTimeout(this.liveSeekTimer);
       this.releaseVideo();
       window.removeEventListener('keydown', this.onKey, true);
       window.removeEventListener('resize', this.onResize);

@@ -1,4 +1,4 @@
-# Fullscreen Windowed — Firefox (v0.5.1)
+# Fullscreen Windowed — Firefox (v0.5.2)
 
 Shows any image, GIF or video filling **the whole browser window**, not the monitor.
 
@@ -33,7 +33,7 @@ A temporary add-on is removed when Firefox closes. For a permanent install, sign
 | Open the original in a new tab | O (not available for streamed `blob:` videos) |
 | Close | Esc (or the key set in Options) or the ✕ button. Clicking outside the media does not close the viewer |
 
-For videos, the toolbar shows elapsed / total time (or LIVE for live streams) and a timeline with played and buffered progress. Live streams with a rewind buffer can be seeked within it (the hover time is shown as an offset from the live edge); the timeline is hidden when the video can't be seeked. The toolbar and cursor auto-hide after 2.5 s without mouse movement.
+For videos, the toolbar shows elapsed / total time (or LIVE for live streams) and a timeline with played and buffered progress. Live streams with a rewind window (YouTube) can be seeked within it (the hover time is shown as an offset from the live edge). The timeline is hidden, and the skip controls disabled, when the video can't be seeked: live streams without a rewind window (Twitch), detected by an infinite or absurd duration and a seekable range that is only the downloaded buffer or under 30 s. As a safety net, if a seek in a live stream hasn't completed after 5 s, playback returns to where it was and the timeline is hidden for that stream. The toolbar and cursor auto-hide after 2.5 s without mouse movement.
 
 ## Options
 Opened from the popup or `about:addons` → Fullscreen Windowed → Options (in a tab):
@@ -77,6 +77,7 @@ UI languages: English (default) and Spanish.
 - If a site hides or removes a video while it is in the viewer, the viewer closes with a message instead of showing an empty screen.
 
 ## Changelog
+- **0.5.2** — Timeline hidden on live streams that can't be rewound (Twitch-style), instead of freezing the stream when clicked; live hover time shown as −m:ss from the live edge.
 - **0.5.1** — Floating button always placed on the visible, uncovered part of the media (sticky headers, cookie bars and clipping players such as ok.ru no longer push it off the video); videos inside shadow DOM (including closed roots), with `pointer-events: none` or under many overlay layers are detected (vkvideo.ru-style players); clicking outside the media no longer closes the viewer.
 - **0.5.0** — Toolbar popup (Maximize / Ignore this page / Options); configurable skip seconds; customizable viewer keys and global shortcut; ignored pages list (domain, wildcard and exact-page rules) that disables the floating button, shortcut and context menu; options page opens in a tab.
 - **0.4.0** — Video timeline (click or drag to seek, hover time preview, buffered progress, live DVR window); ±5 s skip buttons and J / L / Shift+arrow shortcuts (also forwarded into iframes).

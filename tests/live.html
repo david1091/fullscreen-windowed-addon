@@ -1,0 +1,67 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<script>
+const _as = Element.prototype.attachShadow;
+Element.prototype.attachShadow = function(o){ return _as.call(this,{...o,mode:'open'}); };
+window.requestAnimationFrame = cb => setTimeout(cb, 16);
+let listener;
+window.browser = { i18n:{getMessage:k=>k}, storage:{local:{get:async d=>d}, onChanged:{addListener(){}}}, runtime:{onMessage:{addListener(f){listener=f}}} };
+</script>
+<link rel="stylesheet" href="../firefox/content.css">
+<style>body{margin:0;padding:40px} video{width:480px;height:270px}</style></head>
+<body>
+<video id="v" src="clip.webm" muted playsinline></video>
+<script src="../firefox/common.js"></script><script src="../firefox/content.js"></script>
+<script>
+// Fake live-stream state on the real element (instance properties shadow the prototype getters).
+const TR = (...r) => ({ length: r.length, start: i => r[i][0], end: i => r[i][1] });
+const fake = { duration: 6, cur: 0, seekable: TR([0, 6]), buffered: TR([0, 6]), seeking: false, sets: [] };
+const v = document.getElementById('v');
+Object.defineProperty(v, 'duration', { get: () => fake.duration });
+Object.defineProperty(v, 'seekable', { get: () => fake.seekable });
+Object.defineProperty(v, 'buffered', { get: () => fake.buffered });
+Object.defineProperty(v, 'seeking', { get: () => fake.seeking });
+Object.defineProperty(v, 'readyState', { get: () => fake.seeking ? 1 : 4 });
+Object.defineProperty(v, 'currentTime', { get: () => fake.cur, set: (x) => { fake.sets.push(Math.round(x)); fake.cur = x; } });
+const set = (o) => { Object.assign(fake, o); v.dispatchEvent(new Event('durationchange')); };
+
+const out=[]; const log=s=>out.push(s); const wait=ms=>new Promise(r=>setTimeout(r,ms));
+window.onload = async () => {
+ try {
+  await wait(300);
+  listener({type:'fsw-open-auto'},{},()=>{}); await wait(300);
+  const sr=document.querySelector('fsw-viewer').shadowRoot;
+  const tl=sr.querySelector('.timeline'), track=sr.querySelector('.track');
+  const state=()=>`timeline=${tl.hidden?'hidden':'shown'} skipDisabled=${sr.querySelector('button.skip-fwd').disabled} label="${sr.querySelector('.time').textContent}"`;
+  log('VOD 6 s: '+state());
+
+  set({ duration: 2 ** 30, cur: 100, seekable: TR([0, 2 ** 30]), buffered: TR([70, 102]) }); await wait(50);
+  log('Twitch-like (absurd duration): '+state());
+
+  set({ duration: Infinity, cur: 125, seekable: TR([0, 130]), buffered: TR([110, 130]) }); await wait(50);
+  log('Infinity, MSE default seekable [0,130], buffer [110,130]: '+state());
+
+  set({ duration: Infinity, cur: 125, seekable: TR([110, 130]), buffered: TR([110, 130]) }); await wait(50);
+  log('Infinity, seekable = 20 s buffer: '+state());
+
+  set({ duration: Infinity, cur: 8190, seekable: TR([1000, 8200]), buffered: TR([8150, 8200]) }); await wait(50);
+  log('Infinity, DVR window [1000,8200]: '+state());
+  const r=track.getBoundingClientRect();
+  tl.dispatchEvent(new PointerEvent('pointermove',{pointerId:5,clientX:r.left+r.width*0.5,clientY:r.top,bubbles:true}));
+  log('  hover at 50%: tip='+sr.querySelector('.tip').textContent);
+
+  // Safety net: the stream reports a window but the seek never completes.
+  fake.sets=[];
+  tl.dispatchEvent(new PointerEvent('pointerdown',{pointerId:6,button:0,clientX:r.left+r.width*0.5,clientY:r.top,bubbles:true}));
+  fake.seeking = true;
+  tl.dispatchEvent(new PointerEvent('pointerup',{pointerId:6,button:0,clientX:r.left+r.width*0.5,clientY:r.top,bubbles:true}));
+  await wait(1000); log('  seek stalls, after 1 s: '+state()+' seeks='+fake.sets.join(','));
+  await wait(4600); fake.seeking=false; v.dispatchEvent(new Event('seeked')); await wait(50);
+  log('  after 5 s: '+state()+' seeks='+fake.sets.join(',')+' (back to 8190)');
+
+  set({ duration: 6, cur: 1, seekable: TR([0, 6]), buffered: TR([0, 6]) }); await wait(50);
+  log('VOD again (same element; the block only applies to live): '+state());
+  window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+ } catch(e){ log('ERR '+e.stack); }
+ const pre=document.createElement('pre'); pre.id='result'; pre.textContent=out.join('\n'); document.body.append(pre);
+};
+</script></body></html>

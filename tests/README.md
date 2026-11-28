@@ -23,6 +23,7 @@ google-chrome --headless=new --allow-file-access-from-files --autoplay-policy=no
 | `hover.html` | Floating button position/hiding (DuckDuckGo-like grid, Instagram-like overlays, `stopPropagation` pages) |
 | `settings.html` | Settings applied live: custom skip seconds (button icon/tooltip, seeking), custom viewer keys and the Esc fallback, ignored page hides the floating button |
 | `shadow.html` | Floating button on the visible, uncovered part of a clipped video under a sticky header and cookie bar; videos in a shadow root, with `pointer-events:none` under 20 overlays; shadow-root video promoted with the injected CSS (checked against `content.css`); background click does not close |
+| `live.html` | Timeline for live streams (faked state on a real `<video>`): absurd Twitch-like duration, MediaSource default seekable range, buffer-only window → hidden; DVR window → shown with −m:ss tips; stalled live seek → returns and hides; normal video on the same element afterwards → shown |
 | `video.html` | Video viewer: top-layer promotion inside a transformed/clipped container, play/pause (Space, click), time label, timeline click/drag seek, ±5 s buttons and J / L / Shift+← keys, player restyling, gallery, restore on close |
 
 ## Multi-origin pages (iframes)
