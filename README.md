@@ -6,8 +6,8 @@ A browser extension that shows images, GIFs and videos **full screen inside the 
 
 | Browser | Folder | Version | State |
 |---|---|---|---|
-| Firefox | [`firefox/`](firefox/) | 0.7.2 | Images, GIFs, videos (including embedded/iframe players), video timeline, skip and volume, custom keys, ignored pages |
-| Chrome | [`chrome/`](chrome/) | 0.7.2 | Same features as Firefox 0.7.2 (Chrome 120+, also Edge, Brave, Opera) |
+| Firefox | [`firefox/`](firefox/) | 1.0.0 | Images, GIFs, videos (including embedded/iframe players), video timeline, skip and volume, custom keys, ignored pages |
+| Chrome | [`chrome/`](chrome/) | 1.0.0 | Same features as Firefox 1.0.0 (Chrome 120+, also Edge, Brave, Opera) |
 
 See [`firefox/README.md`](firefox/README.md) for features, installation, keyboard shortcuts, technical notes and the changelog, and [`chrome/README.md`](chrome/README.md) for what differs in Chrome.
 
@@ -41,10 +41,10 @@ scripts/     package-firefox.sh / package-chrome.sh: build dist/fullscreen-windo
 - a tag `vX.Y.Z` is pushed (it must match the manifest version):
 
 ```sh
-git tag v0.7.2 && git push origin v0.7.2
+git tag v1.0.0 && git push origin v1.0.0
 ```
 
-[`.github/workflows/release-chrome.yml`](.github/workflows/release-chrome.yml) does the same for `chrome/manifest.json`, with tags `chrome-vX.Y.Z`, the zip from `scripts/package-chrome.sh`, notes from [`.github/release-notes-template-chrome.md`](.github/release-notes-template-chrome.md) and the changelog in `chrome/README.md`. Merging the `chrome/` folder to `main` publishes `chrome-v0.7.2`.
+[`.github/workflows/release-chrome.yml`](.github/workflows/release-chrome.yml) does the same for `chrome/manifest.json`, with tags `chrome-vX.Y.Z`, the zip from `scripts/package-chrome.sh`, notes from [`.github/release-notes-template-chrome.md`](.github/release-notes-template-chrome.md) and the changelog in `chrome/README.md`. Merging a version bump of both manifests to `main` publishes both releases (`vX.Y.Z` and `chrome-vX.Y.Z`).
 
 ## Publishing on addons.mozilla.org
 
