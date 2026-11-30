@@ -1,4 +1,4 @@
-# Fullscreen Windowed — Firefox (v0.5.2)
+# Fullscreen Windowed — Firefox (v0.6.0)
 
 Shows any image, GIF or video filling **the whole browser window**, not the monitor.
 
@@ -26,6 +26,7 @@ A temporary add-on is removed when Firefox closes. For a permanent install, sign
 | Previous / next media on the page | ← → (or the buttons) |
 | Play / pause video | Space, K, click on the video, or the ▶/❚❚ button |
 | Skip back / forward (5 s by default) | J / L, Shift+← / Shift+→, or the ⟲ / ⟳ buttons |
+| Volume / mute | Shift+↑ / Shift+↓ (5 % steps), M, the speaker button, or click / drag / mouse wheel on the volume slider |
 | Seek to any point | Click or drag the timeline above the toolbar (hover shows the time) |
 | Zoom | Mouse wheel, + / − |
 | Fit to window / actual size | 0 / 1, or double-click |
@@ -40,7 +41,7 @@ Opened from the popup or `about:addons` → Fullscreen Windowed → Options (in 
 - **General**: floating button, minimum media size, upscale small media, crisp (pixel-art) scaling for images, background opacity.
 - **Video**: seconds skipped by the skip buttons / keys (1–600; the number is drawn in the button icons).
 - **Shortcut to open the viewer**: click the box and press a new combination (must include Ctrl or Alt). Saved with `commands.update`, so it is the same setting as about:addons → ⚙ → Manage Extension Shortcuts. Combinations Firefox rejects are reported.
-- **Keys inside the viewer**: every action (close, play/pause, skip, previous/next, first/last, zoom, fit, actual size, pan, open original) can have any number of keys. A key belongs to one action only: assigning it elsewhere moves it, and the page says so. Esc always closes the viewer unless it is assigned to another action. Toolbar tooltips show the current key.
+- **Keys inside the viewer**: every action (close, play/pause, skip, mute, volume up/down, previous/next, first/last, zoom, fit, actual size, pan, open original) can have any number of keys. A key belongs to one action only: assigning it elsewhere moves it, and the page says so. Esc always closes the viewer unless it is assigned to another action. Toolbar tooltips show the current key.
 - **Ignored pages**: on matching pages the floating button, the keyboard shortcut and the context-menu entries are disabled; the popup's *Maximize* still works. Rule formats:
   - `example.com` — the site and all its subdomains (`*.example.com` is the same)
   - `example.com/videos/*` — URL pattern; `*` matches anything, scheme optional
@@ -51,6 +52,8 @@ Opened from the popup or `about:addons` → Fullscreen Windowed → Options (in 
 UI languages: English (default) and Spanish.
 
 ## Technical notes
+- CSS `zoom` on an ancestor still applies to an element in the top layer, so a promoted `<video>` or `<iframe>` gets a compensating `zoom` (`--fsw-z`, computed from `currentCSSZoom`) that gives it the same effective zoom as `<html>`. Without it, an iframe inside a zoomed container was expanded to a multiple of the window size.
+- Volume and mute are set on the page's own `<video>`, so they remain after closing the viewer.
 - Media detection looks inside shadow roots (`openOrClosedShadowRoot`, available to Firefox content scripts, so closed roots too). If the hit test finds nothing, the `<video>` elements inside the layers under the pointer are checked by geometry, which catches videos with `pointer-events: none` or buried under many overlays. A video promoted from a shadow root gets a copy of the `content.css` video rule injected into that root, because document stylesheets don't reach it.
 - The floating button goes in the top-right corner of the media's *visible* rectangle (clipped by the viewport and by ancestors with `overflow` other than `visible`), and is moved down until the spot is not covered by something outside the player (sticky header, cookie banner).
 - `common.js` holds what background, content script, options and popup share: default settings, default keymap, key-combo format and ignore-rule matching. Key combos are `[Ctrl+][Alt+][Meta+][Shift+]Key`; single printable characters are matched by the character itself (no Shift, letters case-insensitive), so `+` works on any layout.
@@ -77,6 +80,7 @@ UI languages: English (default) and Spanish.
 - If a site hides or removes a video while it is in the viewer, the viewer closes with a message instead of showing an empty screen.
 
 ## Changelog
+- **0.6.0** — Volume control for videos (speaker button, slider with wheel support, M / Shift+↑ / Shift+↓, customizable); fix maximized iframe players and videos inside a CSS-zoomed container being sized and positioned wrongly.
 - **0.5.2** — Timeline hidden on live streams that can't be rewound (Twitch-style), instead of freezing the stream when clicked; live hover time shown as −m:ss from the live edge.
 - **0.5.1** — Floating button always placed on the visible, uncovered part of the media (sticky headers, cookie bars and clipping players such as ok.ru no longer push it off the video); videos inside shadow DOM (including closed roots), with `pointer-events: none` or under many overlay layers are detected (vkvideo.ru-style players); clicking outside the media no longer closes the viewer.
 - **0.5.0** — Toolbar popup (Maximize / Ignore this page / Options); configurable skip seconds; customizable viewer keys and global shortcut; ignored pages list (domain, wildcard and exact-page rules) that disables the floating button, shortcut and context menu; options page opens in a tab.
