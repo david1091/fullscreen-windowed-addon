@@ -1,15 +1,1 @@
-# Packaged builds
-*.zip
-*.xpi
-
-# Node
-node_modules/
-
-# Test output
-tests/*-shot.png
-
-# OS / editor
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
+dist/

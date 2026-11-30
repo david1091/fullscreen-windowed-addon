@@ -28,6 +28,7 @@ window.browser = { i18n:{getMessage:k=>k},
  <div class="cell"><img id="strip" src="big.png?7" style="width:900px;height:110px" alt=""></div>
  <div class="cell"><img id="tinybig" src="big.png?8" style="width:32px;height:32px" alt=""></div>
  <div class="cell"><img id="svg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Ccircle cx='100' cy='100' r='90'/%3E%3C/svg%3E" style="width:200px;height:200px" alt=""></div>
+ <div class="cell"><img id="dataurl" src="data:image/png;base64,AAAA/ad/BBBB+icon+CCCC" style="width:200px;height:150px" alt=""></div>
  <div class="cell"><img id="biglogo" src="big.png?9" class="logo" style="width:640px;height:360px" alt=""></div>
 </main>
 <script src="../firefox/common.js"></script><script src="../firefox/content.js"></script>
@@ -39,7 +40,7 @@ const hoverOn=async(id)=>{ const r=document.getElementById(id).getBoundingClient
 window.onload = async () => {
  try {
   await wait(300);
-  const expect={logo:'none',photo:'button',thumb:'button',avatar:'none',altlogo:'none',pathicon:'none',inbutton:'none',strip:'none',tinybig:'none',svg:'none',biglogo:'button'};
+  const expect={logo:'none',photo:'button',thumb:'button',avatar:'none',altlogo:'none',pathicon:'none',inbutton:'none',strip:'none',tinybig:'none',svg:'none',dataurl:'button',biglogo:'button'};
   for (const [id,exp] of Object.entries(expect)) { const got=await hoverOn(id); log(`${id}: ${got}${got===exp?'':'   <-- expected '+exp}`); }
   // play icon over a thumbnail: the thumbnail is used
   const pr=document.getElementById('playicon').getBoundingClientRect();

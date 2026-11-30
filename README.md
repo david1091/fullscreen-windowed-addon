@@ -6,7 +6,7 @@ A browser extension that shows images, GIFs and videos **full screen inside the 
 
 | Browser | Folder | Version | State |
 |---|---|---|---|
-| Firefox | [`firefox/`](firefox/) | 0.7.0 | Images, GIFs, videos (including embedded/iframe players), video timeline, skip and volume, custom keys, ignored pages |
+| Firefox | [`firefox/`](firefox/) | 0.7.1 | Images, GIFs, videos (including embedded/iframe players), video timeline, skip and volume, custom keys, ignored pages |
 | Chrome | — | — | Planned (the code already uses `browser ?? chrome`) |
 
 See [`firefox/README.md`](firefox/README.md) for features, installation, keyboard shortcuts, technical notes and the changelog.
@@ -19,6 +19,15 @@ See [`firefox/README.md`](firefox/README.md) for features, installation, keyboar
 ## Repository layout
 
 ```
-firefox/   Firefox extension (Manifest V3)
-tests/     Manual / automated test pages (see tests/README.md)
+firefox/     Firefox extension (Manifest V3)
+tests/       Manual / automated test pages (see tests/README.md)
+store/amo/   addons.mozilla.org listing text, reviewer notes and screenshots
+scripts/     package-firefox.sh: builds dist/fullscreen-windowed-firefox-<version>.zip
 ```
+
+## Publishing on addons.mozilla.org
+
+1. Commit, then run `scripts/package-firefox.sh` to build the zip from the committed `firefox/` folder.
+2. Upload it at https://addons.mozilla.org/developers/ ("Submit a New Add-on" → "On this site").
+3. Fill in the listing from [`store/amo/listing.md`](store/amo/listing.md), add the screenshots and paste [`store/amo/reviewer-notes.md`](store/amo/reviewer-notes.md) into "Notes to Reviewer".
+4. Every new upload needs a higher `version` in `firefox/manifest.json`.

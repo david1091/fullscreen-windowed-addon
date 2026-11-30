@@ -3,7 +3,7 @@
   "name": "__MSG_extName__",
   "short_name": "Fullscreen Windowed",
   "description": "__MSG_extDescription__",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "default_locale": "en",
 
   "icons": {
@@ -56,7 +56,7 @@
 
   "browser_specific_settings": {
     "gecko": {
-      "id": "fullscreen-windowed@extension",
+      "id": "fullscreen-windowed@david1091",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": ["none"]

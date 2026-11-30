@@ -409,8 +409,14 @@
     '[role="menuitem"], [role="toolbar"], [role="tab"], [role="tablist"], label, select, ' +
     'body > header, [role="banner"], body > footer, [role="contentinfo"]';
 
+  // Path of a real URL. data:/blob: URLs have none: their "path" is the
+  // encoded content (often base64), where short words appear by chance.
   function pathOf(url) {
-    try { return decodeURIComponent(new URL(url, document.baseURI).pathname); } catch (_) { return ''; }
+    try {
+      const u = new URL(url, document.baseURI);
+      if (!['http:', 'https:', 'file:'].includes(u.protocol)) return '';
+      return decodeURIComponent(u.pathname);
+    } catch (_) { return ''; }
   }
 
   /** Why an image looks like a page asset rather than content ('' if it does not). */
