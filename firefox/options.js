@@ -33,7 +33,7 @@ const keyLabel = (combo) => shared.comboLabel(combo, { Space: t('keySpace') });
 /* Simple settings (checkboxes, numbers, range)                        */
 /* ------------------------------------------------------------------ */
 function initSimple(s) {
-  for (const key of ['hoverButton', 'minSize', 'upscale', 'pixelated', 'bgOpacity', 'skipSeconds']) {
+  for (const key of ['hoverButton', 'ignoreAssets', 'minSize', 'upscale', 'pixelated', 'bgOpacity', 'skipSeconds']) {
     const el = $(key), def = DEFAULTS[key];
     if (typeof def === 'boolean') el.checked = !!s[key];
     else el.value = s[key];

@@ -37,6 +37,7 @@
     upscale: true,       // enlarge small media to fill the window
     pixelated: false,    // crisp (pixel-art) scaling when enlarging images
     bgOpacity: 92,       // viewer background opacity (%)
+    ignoreAssets: true,  // skip icons, logos, avatars and other page assets
     skipSeconds: 5,      // seek step of the skip buttons / keys
     keymap: DEFAULT_KEYMAP,
     ignoreList: []       // URL rules where the add-on stays inactive

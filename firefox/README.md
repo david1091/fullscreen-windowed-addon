@@ -1,4 +1,4 @@
-# Fullscreen Windowed — Firefox (v0.6.1)
+# Fullscreen Windowed — Firefox (v0.7.0)
 
 Shows any image, GIF or video filling **the whole browser window**, not the monitor.
 
@@ -38,7 +38,7 @@ For videos, the toolbar shows elapsed / total time (or LIVE for live streams) an
 
 ## Options
 Opened from the popup or `about:addons` → Fullscreen Windowed → Options (in a tab):
-- **General**: floating button, minimum media size, upscale small media, crisp (pixel-art) scaling for images, background opacity.
+- **General**: floating button, ignore page assets (on by default, see below), minimum media size, upscale small media, crisp (pixel-art) scaling for images, background opacity.
 - **Video**: seconds skipped by the skip buttons / keys (1–600; the number is drawn in the button icons).
 - **Shortcut to open the viewer**: click the box and press a new combination (must include Ctrl or Alt). Saved with `commands.update`, so it is the same setting as about:addons → ⚙ → Manage Extension Shortcuts. Combinations Firefox rejects are reported.
 - **Keys inside the viewer**: every action (close, play/pause, skip, mute, volume up/down, previous/next, first/last, zoom, fit, actual size, pan, open original) can have any number of keys. A key belongs to one action only: assigning it elsewhere moves it, and the page says so. Esc always closes the viewer unless it is assigned to another action. Toolbar tooltips show the current key.
@@ -52,6 +52,7 @@ Opened from the popup or `about:addons` → Fullscreen Windowed → Options (in 
 UI languages: English (default) and Spanish.
 
 ## Technical notes
+- **Page assets** (option *Ignore icons, logos, avatars…*): an image is skipped by the floating button, the shortcut and the gallery when it is a thin strip (aspect ratio above 6:1), or, if its longest side is under 400 px, when it is an SVG, when its URL path, class/id (its own or of its two parents) or alt/title contain words such as icon, logo, avatar, emoji, sprite, badge, flag, button, share, banner, ad…, or when it sits in interface elements (buttons, menus, navigation, toolbars, tabs, the page header/footer). Under the pointer, a skipped image lets the media below it be used (a thumbnail under a play icon). Independently of the option, an image shown smaller than 48 px no longer counts as big because of its natural size. The context menu's *View image* opens any image.
 - Geometry of the promoted `<video>` / `<iframe>` is also written as inline `!important` declarations (`StyleLock`), which beat any site stylesheet rule regardless of its selector; content.css alone lost against rules like `#player video {transform: none !important}`. The lock re-applies its values if the site changes them and, on close, restores the site's own inline values (as last set by the site).
 - After positioning, the video's real rectangle is measured. If something still distorts it (an ancestor transform when the top layer is unavailable, an unreadable zoom), the affine distortion (`screen = a·css + b`) is computed and compensated.
 - CSS `zoom` on an ancestor still applies to an element in the top layer, so a promoted `<video>` or `<iframe>` gets a compensating `zoom` (`--fsw-z`, computed from `currentCSSZoom`) that gives it the same effective zoom as `<html>`. Without it, an iframe inside a zoomed container was expanded to a multiple of the window size.
@@ -82,6 +83,7 @@ UI languages: English (default) and Spanish.
 - If a site hides or removes a video while it is in the viewer, the viewer closes with a message instead of showing an empty screen.
 
 ## Changelog
+- **0.7.0** — Ignore icons, logos, avatars, buttons, SVG graphics, strips and other page assets (option, on by default); an icon over a thumbnail lets the thumbnail be used.
 - **0.6.1** — Maximized videos keep the right size and position even when the site's CSS overrides the extension's (strong selectors with `!important`) or something distorts the element; the expanded iframe is protected the same way.
 - **0.6.0** — Volume control for videos (speaker button, slider with wheel support, M / Shift+↑ / Shift+↓, customizable); fix maximized iframe players and videos inside a CSS-zoomed container being sized and positioned wrongly.
 - **0.5.2** — Timeline hidden on live streams that can't be rewound (Twitch-style), instead of freezing the stream when clicked; live hover time shown as −m:ss from the live edge.

@@ -281,5 +281,8 @@
   },
   "act_volumeDown": {
     "message": "Bajar volumen (vídeo)"
+  },
+  "optIgnoreAssets": {
+    "message": "Ignorar iconos, logotipos, avatares y otros adornos de la página (imágenes de menos de 400 px que parecen elementos de la web). El menú contextual puede abrir cualquier imagen igualmente."
   }
 }

@@ -355,11 +355,14 @@
       if (++n > depth) break;
       if (isFrame(el)) return { kind: 'frame', url: '', el };
       if (el instanceof HTMLEmbedElement || el instanceof HTMLObjectElement) return null;
+      // Images that are icons or other page assets are skipped, so the
+      // content underneath (e.g. a thumbnail below a play icon) is used.
       const m = mediaFromElement(el);
-      if (m) return m;
+      if (m && (m.kind !== 'image' || isContent(m))) return m;
       if (backgrounds) {
         const url = bgUrl(el);
-        if (url) return { kind: 'image', url, el };
+        const bm = url && { kind: 'image', url, el };
+        if (bm && isContent(bm)) return bm;
       }
     }
     return videoUnder(x, y, els);
@@ -389,7 +392,52 @@
   function isBigEnough(el, min = settings.minSize) {
     const r = el.getBoundingClientRect();
     if (r.width >= min && r.height >= min) return true;
-    return el instanceof HTMLImageElement && el.naturalWidth >= min && el.naturalHeight >= min;
+    // Hidden images (carousel slides...) count by their natural size, but not
+    // a large file shown as a small icon.
+    if (!(el instanceof HTMLImageElement) || el.naturalWidth < min || el.naturalHeight < min) return false;
+    return (r.width === 0 && r.height === 0) || (r.width >= SMALL_ICON && r.height >= SMALL_ICON);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Page assets: icons, logos, avatars, buttons... (option ignoreAssets) */
+  /* ------------------------------------------------------------------ */
+  const SMALL_ICON = 48;       // px: anything shown smaller is an icon
+  const ASSET_MAX = 400;       // px: from this size (longest side) an image is content
+  const ASSET_WORDS = /(?:^|[^a-z])(?:icons?|ico|logos?|logotipo|avatars?|emojis?|emoticons?|smileys?|sprites?|favicons?|badges?|spinners?|loaders?|spacer|blank|btn|buttons?|arrows?|flags?|social|share|sharing|stars?|rating|banners?|ads?|advert\w*|sponsor\w*|watermark|thumbs-up|like)(?:[^a-z]|$)/i;
+  const ALT_WORDS = /(?:^|[^a-z])(?:icons?|logos?|logotipo|avatar|emoji|favicon|badge|foto de perfil|profile (?:picture|photo|image))(?:[^a-z]|$)/i;
+  const UI_CONTAINERS = 'button, [role="button"], nav, [role="navigation"], [role="menu"], [role="menubar"], ' +
+    '[role="menuitem"], [role="toolbar"], [role="tab"], [role="tablist"], label, select, ' +
+    'body > header, [role="banner"], body > footer, [role="contentinfo"]';
+
+  function pathOf(url) {
+    try { return decodeURIComponent(new URL(url, document.baseURI).pathname); } catch (_) { return ''; }
+  }
+
+  /** Why an image looks like a page asset rather than content ('' if it does not). */
+  function assetReason(el, url) {
+    const r = el.getBoundingClientRect();
+    const long = Math.max(r.width, r.height), short = Math.min(r.width, r.height);
+    if (short > 0 && long / short > 6) return 'strip';        // separators, banner strips
+    if (long >= ASSET_MAX) return '';
+    const path = pathOf(url || '');
+    if (/\.svgz?$/i.test(path) || /^data:image\/svg/i.test(url || '') ||
+        (typeof SVGImageElement !== 'undefined' && el instanceof SVGImageElement)) return 'svg';
+    if (ASSET_WORDS.test(path)) return 'url';
+    for (let n = el, i = 0; n && i < 3; n = composedParent(n), i++) {
+      const cls = typeof n.className === 'string' ? n.className : (n.getAttribute && n.getAttribute('class')) || '';
+      if (ASSET_WORDS.test(`${cls} ${n.id || ''}`)) return 'class';
+    }
+    if (el.getAttribute && ALT_WORDS.test(`${el.getAttribute('alt') || ''} ${el.getAttribute('title') || ''}`)) return 'alt';
+    if (el.closest && el.closest(UI_CONTAINERS)) return 'ui';
+    return '';
+  }
+
+  /** Whether media is worth showing: big enough and, for images, not a page asset. */
+  function isContent(m) {
+    if (!m || !m.el) return false;
+    if (!isBigEnough(m.el)) return false;
+    if (m.kind !== 'image' || !settings.ignoreAssets) return true;
+    return !assetReason(m.el, m.url);
   }
 
   /** Page images and videos, in document order, for gallery navigation. */
@@ -406,9 +454,10 @@
       const url = imgUrl(el);
       if (!url || seen.has(url)) continue;
       if (url.startsWith('data:') && url.length < 256) continue; // tiny placeholders
-      if (!isBigEnough(el)) continue;
+      const m = { kind: 'image', url, el };
+      if (!isContent(m)) continue;
       seen.add(url);
-      out.push({ kind: 'image', url, el });
+      out.push(m);
     }
     return out;
   }
@@ -1597,7 +1646,7 @@
     if (top && top === hover.host) return; // pointer is on the button itself
     // Video players stack many control layers over the <video>: look deep.
     const m = mediaAt(lastMouse.x, lastMouse.y, { backgrounds: false, depth: 15 });
-    if (!m || m.kind === 'frame' || !isBigEnough(m.el)) return hideHover();
+    if (!m || m.kind === 'frame' || !isContent(m)) return hideHover();
 
     const vis = visibleRect(m.el);
     if (vis.right - vis.left < BTN + INSET * 2 || vis.bottom - vis.top < BTN + INSET * 2) return hideHover();
