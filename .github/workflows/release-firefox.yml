@@ -1,0 +1,60 @@
+# Builds the Firefox add-on and publishes a GitHub release when a version tag
+# (vX.Y.Z) is pushed. The tag must match "version" in firefox/manifest.json.
+name: Release Firefox add-on
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches the manifest version
+        id: version
+        run: |
+          version=$(jq -r .version firefox/manifest.json)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match manifest version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build the add-on package
+        id: build
+        run: |
+          out=$(scripts/package-firefox.sh HEAD | head -n 1)
+          echo "zip=$out" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$out" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Write release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA256: ${{ steps.build.outputs.sha256 }}
+        run: |
+          # Changelog entry for this version from firefox/README.md
+          changes=$(grep -F -- "- **$VERSION** — " firefox/README.md | sed "s/^- \*\*$VERSION\*\* — /- /")
+          [ -n "$changes" ] || changes="- See firefox/README.md"
+          python3 - "$changes" <<'PY'
+          import os, sys
+          s = open('.github/release-notes-template.md').read()
+          for k, v in {'VERSION': os.environ['VERSION'], 'SHA256': os.environ['SHA256'], 'CHANGES': sys.argv[1],
+                       'REPO': os.environ['GITHUB_REPOSITORY'], 'TAG': os.environ['GITHUB_REF_NAME']}.items():
+              s = s.replace('{{' + k + '}}', v)
+          open('release-notes.md', 'w').write(s)
+          PY
+          cat release-notes.md
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "${{ steps.build.outputs.zip }}" \
+            --verify-tag \
+            --title "Fullscreen Windowed ${{ steps.version.outputs.version }} (Firefox)" \
+            --notes-file release-notes.md

@@ -23,6 +23,15 @@ firefox/     Firefox extension (Manifest V3)
 tests/       Manual / automated test pages (see tests/README.md)
 store/amo/   addons.mozilla.org listing text, reviewer notes and screenshots
 scripts/     package-firefox.sh: builds dist/fullscreen-windowed-firefox-<version>.zip
+.github/     release workflow and release-notes template
+```
+
+## GitHub releases
+
+Pushing a tag `vX.Y.Z` runs [`.github/workflows/release-firefox.yml`](.github/workflows/release-firefox.yml): it checks that the tag matches `version` in `firefox/manifest.json`, builds the zip with `scripts/package-firefox.sh` and publishes a release with it attached. The notes come from [`.github/release-notes-template.md`](.github/release-notes-template.md) plus that version's changelog entry in `firefox/README.md`.
+
+```sh
+git tag v0.7.2 && git push origin v0.7.2
 ```
 
 ## Publishing on addons.mozilla.org
