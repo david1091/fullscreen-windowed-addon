@@ -1,10 +1,17 @@
-# Builds the Firefox add-on and publishes a GitHub release when a version tag
-# (vX.Y.Z) is pushed. The tag must match "version" in firefox/manifest.json.
+# Builds the Firefox add-on and publishes a GitHub release for the version in
+# firefox/manifest.json. Runs when:
+#   - a version tag (vX.Y.Z) is pushed: the tag must match the manifest version;
+#   - firefox/manifest.json changes on main (e.g. a version bump is merged):
+#     the release and its tag vX.Y.Z are created if they do not exist yet;
+#   - it is started by hand from the Actions tab (same as the previous case).
 name: Release Firefox add-on
 
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: ['firefox/manifest.json']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -15,26 +22,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check that the tag matches the manifest version
+      - name: Work out the version and whether to release it
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(jq -r .version firefox/manifest.json)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+          tag="v$version"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match manifest version $version"
             exit 1
           fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists: nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Build the add-on package
         id: build
+        if: steps.version.outputs.skip == 'false'
         run: |
           out=$(scripts/package-firefox.sh HEAD | head -n 1)
           echo "zip=$out" >> "$GITHUB_OUTPUT"
           echo "sha256=$(sha256sum "$out" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Write release notes
+        if: steps.version.outputs.skip == 'false'
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
           SHA256: ${{ steps.build.outputs.sha256 }}
         run: |
           # Changelog entry for this version from firefox/README.md
@@ -44,17 +64,22 @@ jobs:
           import os, sys
           s = open('.github/release-notes-template.md').read()
           for k, v in {'VERSION': os.environ['VERSION'], 'SHA256': os.environ['SHA256'], 'CHANGES': sys.argv[1],
-                       'REPO': os.environ['GITHUB_REPOSITORY'], 'TAG': os.environ['GITHUB_REF_NAME']}.items():
+                       'REPO': os.environ['GITHUB_REPOSITORY'], 'TAG': os.environ['TAG']}.items():
               s = s.replace('{{' + k + '}}', v)
           open('release-notes.md', 'w').write(s)
           PY
           cat release-notes.md
 
       - name: Create the release
+        if: steps.version.outputs.skip == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          ZIP: ${{ steps.build.outputs.zip }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "${{ steps.build.outputs.zip }}" \
-            --verify-tag \
-            --title "Fullscreen Windowed ${{ steps.version.outputs.version }} (Firefox)" \
+          # On a tag push the tag exists; otherwise gh creates it on this commit.
+          gh release create "$TAG" "$ZIP" \
+            --target "$GITHUB_SHA" \
+            --title "Fullscreen Windowed $VERSION (Firefox)" \
             --notes-file release-notes.md

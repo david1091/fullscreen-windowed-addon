@@ -28,7 +28,11 @@ scripts/     package-firefox.sh: builds dist/fullscreen-windowed-firefox-<versio
 
 ## GitHub releases
 
-Pushing a tag `vX.Y.Z` runs [`.github/workflows/release-firefox.yml`](.github/workflows/release-firefox.yml): it checks that the tag matches `version` in `firefox/manifest.json`, builds the zip with `scripts/package-firefox.sh` and publishes a release with it attached. The notes come from [`.github/release-notes-template.md`](.github/release-notes-template.md) plus that version's changelog entry in `firefox/README.md`.
+[`.github/workflows/release-firefox.yml`](.github/workflows/release-firefox.yml) publishes a release for the `version` in `firefox/manifest.json`, with the zip built by `scripts/package-firefox.sh` attached and notes from [`.github/release-notes-template.md`](.github/release-notes-template.md) plus that version's changelog entry in `firefox/README.md`. It runs when:
+
+- a change to `firefox/manifest.json` reaches `main` (a version bump is merged): it creates the tag `vX.Y.Z` and the release, unless that release already exists;
+- it is started by hand from the **Actions** tab (**Run workflow**);
+- a tag `vX.Y.Z` is pushed (it must match the manifest version):
 
 ```sh
 git tag v0.7.2 && git push origin v0.7.2
