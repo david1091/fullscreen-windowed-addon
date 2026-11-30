@@ -1,0 +1,12 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Chrome extension test</title>
+<style>body{margin:0;padding:40px;font:14px sans-serif} #img{width:400px;display:block} #host{display:block;width:480px;height:270px;margin-top:40px}</style></head>
+<body>
+<img id="img" src="big.png" alt="photo">
+<!-- Video inside a CLOSED shadow root: only chrome.dom.openOrClosedShadowRoot reaches it. -->
+<div id="host"></div>
+<script>
+const root = document.getElementById('host').attachShadow({ mode: 'closed' });
+root.innerHTML = '<style>video{width:480px;height:270px;display:block}</style><video src="clip.webm" muted loop playsinline></video>';
+window.__video = root.querySelector('video');
+</script>
+</body></html>

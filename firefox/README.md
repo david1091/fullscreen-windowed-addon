@@ -1,4 +1,4 @@
-# Fullscreen Windowed — Firefox (v0.7.2)
+# Fullscreen Windowed — Firefox (v1.0.0)
 
 Shows any image, GIF or video filling **the whole browser window**, not the monitor.
 
@@ -83,6 +83,7 @@ UI languages: English (default) and Spanish.
 - If a site hides or removes a video while it is in the viewer, the viewer closes with a message instead of showing an empty screen.
 
 ## Changelog
+- **1.0.0** — First stable release, published together with the Chrome version (same features and version number in both browsers). No functional changes from 0.7.2.
 - **0.7.2** — Declare Firefox for Android 142 as minimum (`gecko_android`): Android only supports `data_collection_permissions` from 142, which made addons.mozilla.org warn about the shared minimum of 140.
 - **0.7.1** — Final add-on ID `fullscreen-windowed@david1091` for addons.mozilla.org (settings from earlier test installs, which used another ID, are not carried over); fix images embedded as `data:` URLs being taken for page assets (short words like "ad" or "icon" appear by chance in their base64 content).
 - **0.7.0** — Ignore icons, logos, avatars, buttons, SVG graphics, strips and other page assets (option, on by default); an icon over a thumbnail lets the thumbnail be used.

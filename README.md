@@ -6,24 +6,30 @@ A browser extension that shows images, GIFs and videos **full screen inside the 
 
 | Browser | Folder | Version | State |
 |---|---|---|---|
-| Firefox | [`firefox/`](firefox/) | 0.7.2 | Images, GIFs, videos (including embedded/iframe players), video timeline, skip and volume, custom keys, ignored pages |
-| Chrome | — | — | Planned (the code already uses `browser ?? chrome`) |
+| Firefox | [`firefox/`](firefox/) | 1.0.0 | Images, GIFs, videos (including embedded/iframe players), video timeline, skip and volume, custom keys, ignored pages |
+| Chrome | [`chrome/`](chrome/) | 1.0.0 | Same features as Firefox 1.0.0 (Chrome 120+, also Edge, Brave, Opera) |
 
-See [`firefox/README.md`](firefox/README.md) for features, installation, keyboard shortcuts, technical notes and the changelog.
+See [`firefox/README.md`](firefox/README.md) for features, installation, keyboard shortcuts, technical notes and the changelog, and [`chrome/README.md`](chrome/README.md) for what differs in Chrome.
 
 ## Quick start (Firefox)
 
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Click **Load Temporary Add-on…** and select `firefox/manifest.json`.
 
+## Quick start (Chrome)
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Click **Load unpacked** and select the `chrome/` folder.
+
 ## Repository layout
 
 ```
 firefox/     Firefox extension (Manifest V3)
+chrome/      Chrome extension (Manifest V3, service worker)
 tests/       Manual / automated test pages (see tests/README.md)
 store/amo/   addons.mozilla.org listing text, reviewer notes and screenshots
-scripts/     package-firefox.sh: builds dist/fullscreen-windowed-firefox-<version>.zip
-.github/     release workflow and release-notes template
+scripts/     package-firefox.sh / package-chrome.sh: build dist/fullscreen-windowed-<browser>-<version>.zip
+.github/     release workflows and release-notes templates
 ```
 
 ## GitHub releases
@@ -35,8 +41,10 @@ scripts/     package-firefox.sh: builds dist/fullscreen-windowed-firefox-<versio
 - a tag `vX.Y.Z` is pushed (it must match the manifest version):
 
 ```sh
-git tag v0.7.2 && git push origin v0.7.2
+git tag v1.0.0 && git push origin v1.0.0
 ```
+
+[`.github/workflows/release-chrome.yml`](.github/workflows/release-chrome.yml) does the same for `chrome/manifest.json`, with tags `chrome-vX.Y.Z`, the zip from `scripts/package-chrome.sh`, notes from [`.github/release-notes-template-chrome.md`](.github/release-notes-template-chrome.md) and the changelog in `chrome/README.md`. Merging a version bump of both manifests to `main` publishes both releases (`vX.Y.Z` and `chrome-vX.Y.Z`).
 
 ## Publishing on addons.mozilla.org
 
