@@ -1,6 +1,6 @@
 # Tests
 
-Test pages load `firefox/content.js` and `firefox/content.css` directly, with `stub.js` (or an inline stub) standing in for the WebExtension APIs (`browser.i18n`, `browser.storage`, `browser.runtime`). Shadow roots are forced to `open` so the tests can inspect the viewer. They run in Chromium; they check the content-script logic, not Firefox itself.
+Test pages load `firefox/common.js`, `firefox/content.js` and `firefox/content.css` directly, with `stub.js` (or an inline stub) standing in for the WebExtension APIs (`browser.i18n`, `browser.storage`, `browser.runtime`). Shadow roots are forced to `open` so the tests can inspect the viewer. They run in Chromium; they check the content-script logic, not Firefox itself.
 
 ## Assets
 
@@ -21,7 +21,12 @@ google-chrome --headless=new --allow-file-access-from-files --autoplay-policy=no
 |---|---|
 | `test.html` | Image viewer: window-sized overlay, GIF upscaling, navigation, actual size, close, auto-open |
 | `hover.html` | Floating button position/hiding (DuckDuckGo-like grid, Instagram-like overlays, `stopPropagation` pages) |
-| `video.html` | Video viewer: top-layer promotion inside a transformed/clipped container, play/pause (Space, click), time label, player restyling, gallery, restore on close |
+| `settings.html` | Settings applied live: custom skip seconds (button icon/tooltip, seeking), custom viewer keys and the Esc fallback, ignored page hides the floating button |
+| `shadow.html` | Floating button on the visible, uncovered part of a clipped video under a sticky header and cookie bar; videos in a shadow root, with `pointer-events:none` under 20 overlays; shadow-root video promoted with the injected CSS (checked against `content.css`); background click does not close |
+| `assets.html` | Page assets ignored (header logo, avatar, alt "logo", `/icons/` path, image in a button, strip, large image shown at 32 px, SVG) while content stays (photo, thumbnail under a play icon, large image with class `logo`); gallery count; option off |
+| `hostile.html` | Site CSS that overrides the extension's (`#v {… !important}`) in a scaled container: open, actual size, the site rewriting the inline style, and restore on close. Open also with `?nopopover` (no top layer: the measured correction must still place the video) |
+| `live.html` | Timeline for live streams (faked state on a real `<video>`): absurd Twitch-like duration, MediaSource default seekable range, buffer-only window → hidden; DVR window → shown with −m:ss tips; stalled live seek → returns and hides; normal video on the same element afterwards → shown |
+| `video.html` | Video viewer: top-layer promotion inside a transformed/clipped container, play/pause (Space, click), time label, timeline click/drag seek, ±5 s buttons and J / L / Shift+← keys, volume (M, Shift+↑/↓, slider, wheel, mute button), player restyling, gallery, restore on close |
 
 ## Multi-origin pages (iframes)
 
@@ -40,7 +45,7 @@ node tests/run-hover.cjs  # top2.html + preview.html
 
 | Script | Covers |
 |---|---|
-| `run-iframe.cjs` | Image behind a player iframe is not picked; forged `expand` requests are ignored; shortcut expands nested cross-origin iframes to the full window; key forwarding; Esc restores |
+| `run-iframe.cjs` | Runs twice, the first time with CSS `zoom: 0.5` on the iframe's container (`top.html?zoom`): the expanded iframe must still match the window. Image behind a player iframe is not picked; forged `expand` requests are ignored; shortcut expands nested cross-origin iframes to the full window; key forwarding; Esc restores |
 | `run-hover.cjs` | Floating button inside a nested iframe (real mouse); YouTube-like hover preview ignored in favour of the thumbnail; viewer closes with a message when the site hides the video |
 
 Headless Chrome with `--virtual-time-budget` stalls `postMessage` between out-of-process iframes, so the multi-origin tests use Puppeteer in real time.

@@ -2,7 +2,7 @@
 <link rel="stylesheet" href="/firefox/content.css">
 <style>html,body{margin:0;height:100%;background:#111} video{width:100%;height:100%} .ov{position:absolute;inset:0}</style></head>
 <body><video id="v" src="clip.webm" muted loop playsinline></video><div class="ov"><div class="ov"></div></div>
-<script src="/firefox/content.js"></script>
+<script src="/firefox/common.js"></script><script src="/firefox/content.js"></script>
 <script>
 window.addEventListener('message', e => {
   if (e.data && e.data.__test_query) {

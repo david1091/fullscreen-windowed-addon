@@ -68,9 +68,6 @@
   "optSaved": {
     "message": "Saved"
   },
-  "optKeys": {
-    "message": "Viewer shortcuts: ← → navigate · Space / K play or pause video · wheel / + − zoom · 0 fit · 1 actual size · drag to pan · double-click toggles zoom · O open original · Esc close"
-  },
   "menuVideo": {
     "message": "View video window-fullscreen"
   },
@@ -91,5 +88,201 @@
   },
   "videoGone": {
     "message": "The video is no longer available (it was a preview or the site removed it)."
+  },
+  "skipBack": {
+    "message": "Back $SECS$ s",
+    "placeholders": {
+      "secs": {
+        "content": "$1"
+      }
+    }
+  },
+  "skipFwd": {
+    "message": "Forward $SECS$ s",
+    "placeholders": {
+      "secs": {
+        "content": "$1"
+      }
+    }
+  },
+  "seek": {
+    "message": "Video timeline"
+  },
+  "popMaximize": {
+    "message": "Maximize"
+  },
+  "popIgnore": {
+    "message": "Ignore this page"
+  },
+  "popUnignore": {
+    "message": "Stop ignoring this page"
+  },
+  "popIgnoredBy": {
+    "message": "Ignored by: $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "popUnsupported": {
+    "message": "Not available on this page"
+  },
+  "popOptions": {
+    "message": "Options"
+  },
+  "optGeneral": {
+    "message": "General"
+  },
+  "optVideo": {
+    "message": "Video"
+  },
+  "optSkip": {
+    "message": "Seconds to skip with the skip buttons and keys"
+  },
+  "optShortcutTitle": {
+    "message": "Shortcut to open the viewer"
+  },
+  "optShortcutHelp": {
+    "message": "Works on any page. Click the box and press the new combination (it must include Ctrl or Alt). Esc cancels."
+  },
+  "optReset": {
+    "message": "Restore default"
+  },
+  "optShortcutUnsupported": {
+    "message": "This Firefox version does not allow changing it here; use about:addons → ⚙ → Manage Extension Shortcuts."
+  },
+  "optPressKeys": {
+    "message": "Press the keys…"
+  },
+  "optShortcutNeedsMod": {
+    "message": "The shortcut must include Ctrl or Alt."
+  },
+  "optShortcutInvalid": {
+    "message": "Firefox does not accept \"$A$\" as a shortcut (it may be reserved).",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "optNone": {
+    "message": "(none)"
+  },
+  "optKeysTitle": {
+    "message": "Keys inside the viewer"
+  },
+  "optKeysHelp": {
+    "message": "Click \"+ Add\" and press a key. A key can only do one thing: assigning it to another action moves it. Esc always closes the viewer unless it is assigned to something else."
+  },
+  "optKeysReset": {
+    "message": "Restore default keys"
+  },
+  "optAddKey": {
+    "message": "+ Add"
+  },
+  "optPressKey": {
+    "message": "Press a key… (Esc cancels)"
+  },
+  "optRemove": {
+    "message": "Remove"
+  },
+  "optNoKey": {
+    "message": "No key"
+  },
+  "optKeyMoved": {
+    "message": "$A$ was moved from “$B$” to “$C$”.",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      },
+      "b": {
+        "content": "$2"
+      },
+      "c": {
+        "content": "$3"
+      }
+    }
+  },
+  "optIgnoreTitle": {
+    "message": "Ignored pages"
+  },
+  "optIgnoreHelp": {
+    "message": "On these pages the floating button, the shortcut and the context-menu entries are disabled (the toolbar button still works). One rule per entry: {example.com} the whole site and its subdomains · {example.com/videos/*} pages starting with that path (* = anything) · {www.example.com/page?id=1} that exact page."
+  },
+  "optIgnoreEmpty": {
+    "message": "No ignored pages."
+  },
+  "optAdd": {
+    "message": "Add"
+  },
+  "act_close": {
+    "message": "Close"
+  },
+  "act_playPause": {
+    "message": "Play / pause video"
+  },
+  "act_skipBack": {
+    "message": "Skip back (video)"
+  },
+  "act_skipFwd": {
+    "message": "Skip forward (video)"
+  },
+  "act_prev": {
+    "message": "Previous media"
+  },
+  "act_next": {
+    "message": "Next media"
+  },
+  "act_first": {
+    "message": "First media"
+  },
+  "act_last": {
+    "message": "Last media"
+  },
+  "act_zoomIn": {
+    "message": "Zoom in"
+  },
+  "act_zoomOut": {
+    "message": "Zoom out"
+  },
+  "act_fit": {
+    "message": "Fit to window"
+  },
+  "act_actual": {
+    "message": "Actual size"
+  },
+  "act_panUp": {
+    "message": "Pan up"
+  },
+  "act_panDown": {
+    "message": "Pan down"
+  },
+  "act_openTab": {
+    "message": "Open original in new tab"
+  },
+  "mute": {
+    "message": "Mute"
+  },
+  "unmute": {
+    "message": "Unmute"
+  },
+  "muted": {
+    "message": "Muted"
+  },
+  "volume": {
+    "message": "Volume"
+  },
+  "act_mute": {
+    "message": "Mute / unmute (video)"
+  },
+  "act_volumeUp": {
+    "message": "Volume up (video)"
+  },
+  "act_volumeDown": {
+    "message": "Volume down (video)"
+  },
+  "optIgnoreAssets": {
+    "message": "Ignore icons, logos, avatars and other page decorations (images under 400 px that look like site assets). The context menu can still open any image."
   }
 }

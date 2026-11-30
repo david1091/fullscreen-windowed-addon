@@ -3,7 +3,28 @@
 
 const api = globalThis.browser ?? globalThis.chrome;
 const menus = api.menus ?? api.contextMenus;
+const shared = globalThis.fswShared;   // common.js
 const t = (key) => api.i18n.getMessage(key) || key;
+const MENU_IDS = ['fsw-image', 'fsw-video', 'fsw-page'];
+const CONTENT_FILES = ['common.js', 'content.js'];
+
+async function ignoreList() {
+  try {
+    const { ignoreList: list } = await api.storage.local.get({ ignoreList: [] });
+    return Array.isArray(list) ? list : [];
+  } catch (_) { return []; }
+}
+
+async function isTabIgnored(tab) {
+  return !!tab && typeof tab.url === 'string' && shared.isIgnored(tab.url, await ignoreList());
+}
+
+/** Tell every frame of a tab whether its page is ignored. */
+async function pushIgnored(tab, list) {
+  if (!tab || tab.id == null || !shared.isSupportedUrl(tab.url)) return;
+  const ignored = shared.isIgnored(tab.url, list ?? await ignoreList());
+  api.tabs.sendMessage(tab.id, { type: 'fsw-ignored', ignored }).catch(() => {});
+}
 
 async function setupMenus() {
   try {
@@ -30,7 +51,7 @@ async function send(tabId, msg, frameId = 0) {
   try {
     const target = { tabId, frameIds: [frameId] };
     await api.scripting.insertCSS({ target, files: ['content.css'] });
-    await api.scripting.executeScript({ target, files: ['content.js'] });
+    await api.scripting.executeScript({ target, files: CONTENT_FILES });
     await api.tabs.sendMessage(tabId, msg, { frameId });
   } catch (err) {
     console.warn('[Fullscreen Windowed] Cannot run on this page:', err);
@@ -52,14 +73,35 @@ menus.onClicked.addListener((info, tab) => {
   }
 });
 
-api.action.onClicked.addListener((tab) => {
-  if (tab && tab.id != null) send(tab.id, { type: 'fsw-open-auto' });
-});
+// The toolbar button opens popup.html (Maximize / ignore page / options).
 
+// Keyboard shortcut: does nothing on ignored pages.
 api.commands.onCommand.addListener(async (command, tab) => {
   if (command !== 'open-viewer') return;
   if (!tab) [tab] = await api.tabs.query({ active: true, currentWindow: true });
-  if (tab && tab.id != null) send(tab.id, { type: 'fsw-open-auto' });
+  if (!tab || tab.id == null || await isTabIgnored(tab)) return;
+  send(tab.id, { type: 'fsw-open-auto' });
+});
+
+// Hide the context-menu entries on ignored pages (Firefox menus.onShown).
+if (menus.onShown && menus.refresh) {
+  menus.onShown.addListener(async (info, tab) => {
+    const pageUrl = (tab && tab.url) || info.pageUrl || '';
+    const visible = !shared.isIgnored(pageUrl, await ignoreList());
+    await Promise.all(MENU_IDS.map((id) => menus.update(id, { visible }).catch(() => {})));
+    menus.refresh();
+  });
+}
+
+// Single-page sites change URL without reloading: re-evaluate the ignore list.
+api.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
+  if (changeInfo.url) pushIgnored(tab);
+});
+
+api.storage.onChanged.addListener(async (changes, area) => {
+  if (area !== 'local' || !changes.ignoreList) return;
+  const list = Array.isArray(changes.ignoreList.newValue) ? changes.ignoreList.newValue : [];
+  for (const tab of await api.tabs.query({})) pushIgnored(tab, list);
 });
 
 // Frame bridge authentication: a content script in an iframe that wants its
@@ -67,7 +109,16 @@ api.commands.onCommand.addListener(async (command, tab) => {
 // to every frame of the tab, so the parent can tell a genuine request (same
 // nonce also received via postMessage) from one forged by page scripts.
 api.runtime.onMessage.addListener((msg, sender) => {
-  if (!msg || msg.type !== 'fsw-auth' || typeof msg.nonce !== 'string') return;
+  if (!msg) return;
+  // Content script asking whether the tab's page is ignored.
+  if (msg.type === 'fsw-status') {
+    return isTabIgnored(sender.tab).then((ignored) => ({ ignored }));
+  }
+  // Popup "Maximize": works even on ignored pages (explicit request).
+  if (msg.type === 'fsw-popup-open' && Number.isInteger(msg.tabId) && !sender.tab) {
+    return send(msg.tabId, { type: 'fsw-open-auto' }).then(() => ({ ok: true }));
+  }
+  if (msg.type !== 'fsw-auth' || typeof msg.nonce !== 'string') return;
   if (!sender.tab || sender.tab.id == null) return;
   api.tabs.sendMessage(sender.tab.id, { type: 'fsw-auth', nonce: msg.nonce }).catch(() => {});
 });

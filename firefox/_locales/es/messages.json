@@ -68,9 +68,6 @@
   "optSaved": {
     "message": "Guardado"
   },
-  "optKeys": {
-    "message": "Atajos en el visor: ← → navegar · Espacio / K reproducir o pausar vídeo · rueda / + − zoom · 0 ajustar · 1 tamaño real · arrastrar para mover · doble clic alterna zoom · O abrir original · Esc cerrar"
-  },
   "menuVideo": {
     "message": "Ver vídeo a pantalla de ventana"
   },
@@ -91,5 +88,201 @@
   },
   "videoGone": {
     "message": "El vídeo ya no está disponible (era una vista previa o la web lo ha retirado)."
+  },
+  "skipBack": {
+    "message": "Retroceder $SECS$ s",
+    "placeholders": {
+      "secs": {
+        "content": "$1"
+      }
+    }
+  },
+  "skipFwd": {
+    "message": "Avanzar $SECS$ s",
+    "placeholders": {
+      "secs": {
+        "content": "$1"
+      }
+    }
+  },
+  "seek": {
+    "message": "Línea de tiempo del vídeo"
+  },
+  "popMaximize": {
+    "message": "Maximizar"
+  },
+  "popIgnore": {
+    "message": "Ignorar esta página"
+  },
+  "popUnignore": {
+    "message": "Dejar de ignorar esta página"
+  },
+  "popIgnoredBy": {
+    "message": "Ignorada por: $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "popUnsupported": {
+    "message": "No disponible en esta página"
+  },
+  "popOptions": {
+    "message": "Opciones"
+  },
+  "optGeneral": {
+    "message": "General"
+  },
+  "optVideo": {
+    "message": "Vídeo"
+  },
+  "optSkip": {
+    "message": "Segundos que saltan los botones y teclas de salto"
+  },
+  "optShortcutTitle": {
+    "message": "Atajo para abrir el visor"
+  },
+  "optShortcutHelp": {
+    "message": "Funciona en cualquier página. Pulsa en la casilla y luego la nueva combinación (debe incluir Ctrl o Alt). Esc cancela."
+  },
+  "optReset": {
+    "message": "Restaurar predeterminado"
+  },
+  "optShortcutUnsupported": {
+    "message": "Esta versión de Firefox no permite cambiarlo aquí; usa about:addons → ⚙ → Gestionar atajos de extensiones."
+  },
+  "optPressKeys": {
+    "message": "Pulsa las teclas…"
+  },
+  "optShortcutNeedsMod": {
+    "message": "El atajo debe incluir Ctrl o Alt."
+  },
+  "optShortcutInvalid": {
+    "message": "Firefox no acepta «$A$» como atajo (puede estar reservado).",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "optNone": {
+    "message": "(ninguno)"
+  },
+  "optKeysTitle": {
+    "message": "Teclas dentro del visor"
+  },
+  "optKeysHelp": {
+    "message": "Pulsa «+ Añadir» y luego una tecla. Cada tecla solo hace una cosa: si la asignas a otra acción, se mueve. Esc siempre cierra el visor salvo que la asignes a otra acción."
+  },
+  "optKeysReset": {
+    "message": "Restaurar teclas predeterminadas"
+  },
+  "optAddKey": {
+    "message": "+ Añadir"
+  },
+  "optPressKey": {
+    "message": "Pulsa una tecla… (Esc cancela)"
+  },
+  "optRemove": {
+    "message": "Quitar"
+  },
+  "optNoKey": {
+    "message": "Sin tecla"
+  },
+  "optKeyMoved": {
+    "message": "$A$ se ha movido de «$B$» a «$C$».",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      },
+      "b": {
+        "content": "$2"
+      },
+      "c": {
+        "content": "$3"
+      }
+    }
+  },
+  "optIgnoreTitle": {
+    "message": "Páginas ignoradas"
+  },
+  "optIgnoreHelp": {
+    "message": "En estas páginas se desactivan el botón flotante, el atajo y las entradas del menú contextual (el botón de la barra sigue funcionando). Una regla por entrada: {example.com} todo el sitio y sus subdominios · {example.com/videos/*} páginas que empiezan por esa ruta (* = cualquier cosa) · {www.example.com/pagina?id=1} solo esa página."
+  },
+  "optIgnoreEmpty": {
+    "message": "No hay páginas ignoradas."
+  },
+  "optAdd": {
+    "message": "Añadir"
+  },
+  "act_close": {
+    "message": "Cerrar"
+  },
+  "act_playPause": {
+    "message": "Reproducir / pausar vídeo"
+  },
+  "act_skipBack": {
+    "message": "Retroceder (vídeo)"
+  },
+  "act_skipFwd": {
+    "message": "Avanzar (vídeo)"
+  },
+  "act_prev": {
+    "message": "Elemento anterior"
+  },
+  "act_next": {
+    "message": "Elemento siguiente"
+  },
+  "act_first": {
+    "message": "Primer elemento"
+  },
+  "act_last": {
+    "message": "Último elemento"
+  },
+  "act_zoomIn": {
+    "message": "Acercar"
+  },
+  "act_zoomOut": {
+    "message": "Alejar"
+  },
+  "act_fit": {
+    "message": "Ajustar a la ventana"
+  },
+  "act_actual": {
+    "message": "Tamaño real"
+  },
+  "act_panUp": {
+    "message": "Desplazar arriba"
+  },
+  "act_panDown": {
+    "message": "Desplazar abajo"
+  },
+  "act_openTab": {
+    "message": "Abrir original en pestaña nueva"
+  },
+  "mute": {
+    "message": "Silenciar"
+  },
+  "unmute": {
+    "message": "Activar sonido"
+  },
+  "muted": {
+    "message": "Silenciado"
+  },
+  "volume": {
+    "message": "Volumen"
+  },
+  "act_mute": {
+    "message": "Silenciar / activar sonido (vídeo)"
+  },
+  "act_volumeUp": {
+    "message": "Subir volumen (vídeo)"
+  },
+  "act_volumeDown": {
+    "message": "Bajar volumen (vídeo)"
+  },
+  "optIgnoreAssets": {
+    "message": "Ignorar iconos, logotipos, avatares y otros adornos de la página (imágenes de menos de 400 px que parecen elementos de la web). El menú contextual puede abrir cualquier imagen igualmente."
   }
 }
