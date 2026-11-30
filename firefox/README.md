@@ -1,4 +1,4 @@
-# Fullscreen Windowed — Firefox (v0.6.0)
+# Fullscreen Windowed — Firefox (v0.6.1)
 
 Shows any image, GIF or video filling **the whole browser window**, not the monitor.
 
@@ -52,6 +52,8 @@ Opened from the popup or `about:addons` → Fullscreen Windowed → Options (in 
 UI languages: English (default) and Spanish.
 
 ## Technical notes
+- Geometry of the promoted `<video>` / `<iframe>` is also written as inline `!important` declarations (`StyleLock`), which beat any site stylesheet rule regardless of its selector; content.css alone lost against rules like `#player video {transform: none !important}`. The lock re-applies its values if the site changes them and, on close, restores the site's own inline values (as last set by the site).
+- After positioning, the video's real rectangle is measured. If something still distorts it (an ancestor transform when the top layer is unavailable, an unreadable zoom), the affine distortion (`screen = a·css + b`) is computed and compensated.
 - CSS `zoom` on an ancestor still applies to an element in the top layer, so a promoted `<video>` or `<iframe>` gets a compensating `zoom` (`--fsw-z`, computed from `currentCSSZoom`) that gives it the same effective zoom as `<html>`. Without it, an iframe inside a zoomed container was expanded to a multiple of the window size.
 - Volume and mute are set on the page's own `<video>`, so they remain after closing the viewer.
 - Media detection looks inside shadow roots (`openOrClosedShadowRoot`, available to Firefox content scripts, so closed roots too). If the hit test finds nothing, the `<video>` elements inside the layers under the pointer are checked by geometry, which catches videos with `pointer-events: none` or buried under many overlays. A video promoted from a shadow root gets a copy of the `content.css` video rule injected into that root, because document stylesheets don't reach it.
@@ -80,6 +82,7 @@ UI languages: English (default) and Spanish.
 - If a site hides or removes a video while it is in the viewer, the viewer closes with a message instead of showing an empty screen.
 
 ## Changelog
+- **0.6.1** — Maximized videos keep the right size and position even when the site's CSS overrides the extension's (strong selectors with `!important`) or something distorts the element; the expanded iframe is protected the same way.
 - **0.6.0** — Volume control for videos (speaker button, slider with wheel support, M / Shift+↑ / Shift+↓, customizable); fix maximized iframe players and videos inside a CSS-zoomed container being sized and positioned wrongly.
 - **0.5.2** — Timeline hidden on live streams that can't be rewound (Twitch-style), instead of freezing the stream when clicked; live hover time shown as −m:ss from the live edge.
 - **0.5.1** — Floating button always placed on the visible, uncovered part of the media (sticky headers, cookie bars and clipping players such as ok.ru no longer push it off the video); videos inside shadow DOM (including closed roots), with `pointer-events: none` or under many overlay layers are detected (vkvideo.ru-style players); clicking outside the media no longer closes the viewer.

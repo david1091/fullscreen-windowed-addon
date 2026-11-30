@@ -231,6 +231,63 @@
     return Number.isFinite(z) && z > 0 ? String(Math.round(z * 1e4) / 1e4) : '1';
   }
 
+  /* Inline `!important` declarations beat any site stylesheet rule, whatever
+   * its selector (content.css alone loses against e.g. `#player video {...
+   * !important}`). StyleLock writes them, puts them back if the site changes
+   * them, and on release restores the element's own inline values (as the
+   * site last set them). */
+  class StyleLock {
+    constructor(el) {
+      this.el = el;
+      this.props = {};
+      this.saved = new Map();   // prop -> [value, priority] of the site
+      this.ours = new Map();    // prop -> value as read back after writing
+      this.obs = new MutationObserver(() => this.check());
+      this.obs.observe(el, { attributes: true, attributeFilter: ['style'] });
+    }
+    set(props) {
+      this.props = props;
+      this.write();
+    }
+    write() {
+      const st = this.el.style;
+      for (const [p, val] of Object.entries(this.props)) {
+        if (!this.saved.has(p)) this.saved.set(p, [st.getPropertyValue(p), st.getPropertyPriority(p)]);
+        st.setProperty(p, val, 'important');
+        this.ours.set(p, st.getPropertyValue(p));
+      }
+    }
+    check() {
+      const st = this.el.style;
+      let changed = false;
+      for (const p of Object.keys(this.props)) {
+        const cur = st.getPropertyValue(p), pri = st.getPropertyPriority(p);
+        if (cur !== this.ours.get(p) || pri !== 'important') {
+          this.saved.set(p, [cur, pri]);    // the site's new value, restored on release
+          changed = true;
+        }
+      }
+      if (changed) this.write();
+    }
+    release() {
+      this.obs.disconnect();
+      const st = this.el.style;
+      for (const [p, [val, pri]] of this.saved) {
+        if (val) st.setProperty(p, val, pri); else st.removeProperty(p);
+      }
+      if (this.el.getAttribute('style') === '') this.el.removeAttribute('style');
+    }
+  }
+
+  // Geometry of an element promoted to the top layer, as inline styles.
+  const LOCKED_BASE = {
+    position: 'fixed', right: 'auto', bottom: 'auto',
+    'min-width': '0px', 'min-height': '0px', 'max-width': 'none', 'max-height': 'none',
+    'margin-top': '0px', 'margin-right': '0px', 'margin-bottom': '0px', 'margin-left': '0px',
+    'padding-top': '0px', 'padding-right': '0px', 'padding-bottom': '0px', 'padding-left': '0px',
+    translate: 'none', rotate: 'none', scale: 'none', display: 'block', visibility: 'visible', float: 'none'
+  };
+
   /** elementsFromPoint that also looks inside shadow roots (topmost first). */
   function deepElementsFromPoint(x, y, root = document, out = [], seen = new Set()) {
     let els;
@@ -826,6 +883,8 @@
         root.append(this.shadowStyle);
       }
       v.setAttribute('data-fsw-video', '');
+      this.videoLock = new StyleLock(v);
+      this.corr = { a: 1, bx: 0, by: 0 };   // measured correction, see verifyVideo()
       this.writeVideoVars();
 
       if (canPopover) {
@@ -837,12 +896,11 @@
         raiseTopLayer(this.host); // controls back above the video
       }
 
-      // Players often rewrite the element's style attribute: restore our vars.
+      // Players may remove our marker attribute: put it back.
       this.videoObserver = new MutationObserver(() => {
-        if (this.video === v && !v.style.getPropertyValue('--fsw-w')) this.writeVideoVars();
         if (this.video === v && !v.hasAttribute('data-fsw-video')) v.setAttribute('data-fsw-video', '');
       });
-      this.videoObserver.observe(v, { attributes: true, attributeFilter: ['style', 'data-fsw-video'] });
+      this.videoObserver.observe(v, { attributes: true, attributeFilter: ['data-fsw-video'] });
 
       const onSize = () => {
         if (token !== this.token || !v.videoWidth) return;
@@ -896,12 +954,50 @@
 
     writeVideoVars() {
       const v = this.video;
-      if (!v) return;
+      if (!v || !this.videoLock) return;
       const w = this.nw || this.stageW(), hh = this.nh || this.stageH();
-      v.style.setProperty('--fsw-w', `${w}px`);
-      v.style.setProperty('--fsw-h', `${hh}px`);
-      v.style.setProperty('--fsw-t', this.nw ? `translate(${this.x}px, ${this.y}px) scale(${this.s})` : 'none');
-      v.style.setProperty('--fsw-z', counterZoom(v));
+      // Apply the measured correction (identity unless something distorts the video).
+      const { a, bx, by } = this.corr;
+      const s = this.s / a, x = (this.x - bx) / a, y = (this.y - by) / a;
+      this.cssGeom = { s, x, y };
+      const tf = this.nw ? `translate(${x}px, ${y}px) scale(${s})` : 'none';
+      const z = counterZoom(v);
+      this.videoLock.set({
+        ...LOCKED_BASE,
+        // Also as variables, for content.css / the shadow-root copy.
+        '--fsw-w': `${w}px`, '--fsw-h': `${hh}px`, '--fsw-t': tf, '--fsw-z': z,
+        left: '0px', top: '0px', width: `${w}px`, height: `${hh}px`,
+        'box-sizing': 'content-box', 'transform-origin': '0px 0px', transform: tf, zoom: z,
+        'object-fit': 'contain', 'object-position': 'center',
+        'border-top-width': '0px', 'border-right-width': '0px', 'border-bottom-width': '0px', 'border-left-width': '0px'
+      });
+      this.scheduleVerify();
+    }
+
+    // Check where the video really is. Anything still distorting it (an
+    // ancestor transform when the top layer is unavailable, a zoom we could
+    // not read...) maps our CSS coordinates affinely: screen = a * css + b.
+    // Measure a and b once and compensate.
+    scheduleVerify() {
+      if (this.verifyQueued) return;
+      this.verifyQueued = true;
+      requestAnimationFrame(() => { this.verifyQueued = false; this.verifyVideo(); });
+    }
+
+    verifyVideo() {
+      const v = this.video, g = this.cssGeom;
+      if (!v || !this.nw || !g) return;
+      const r = v.getBoundingClientRect();
+      const ew = this.nw * this.s;
+      if (Math.abs(r.width - ew) < 1.5 && Math.abs(r.left - this.x) < 1.5 && Math.abs(r.top - this.y) < 1.5) {
+        this.verifyTries = 0;
+        return;
+      }
+      if ((this.verifyTries = (this.verifyTries || 0) + 1) > 3) return;   // cannot be fixed (e.g. clipped)
+      const a = r.width / (this.nw * g.s);
+      if (!Number.isFinite(a) || a <= 0) return;
+      this.corr = { a, bx: r.left - a * g.x, by: r.top - a * g.y };
+      this.writeVideoVars();
     }
 
     releaseVideo() {
@@ -920,7 +1016,10 @@
       else v.setAttribute('popover', this.videoPrevPopover);
       v.removeAttribute('data-fsw-video');
       if (this.shadowStyle) { this.shadowStyle.remove(); this.shadowStyle = null; }
-      for (const p of ['--fsw-w', '--fsw-h', '--fsw-t', '--fsw-o', '--fsw-z']) v.style.removeProperty(p);
+      v.style.removeProperty('--fsw-o');
+      if (this.videoLock) { this.videoLock.release(); this.videoLock = null; }
+      this.cssGeom = null;
+      this.verifyTries = 0;
       if (v.getAttribute('style') === '') v.removeAttribute('style');
     }
 
@@ -1647,6 +1746,8 @@
     for (const [k, p] of pendingExpand) if (p.expiry < now) pendingExpand.delete(k);
   }
 
+  let frameLock = null;
+
   function expandFrame(frame) {
     if (expandedFrame === frame) return;
     if (expandedFrame) collapseFrame();
@@ -1655,7 +1756,13 @@
     expandedFrame = frame;
     framePrevPopover.set(frame, frame.getAttribute('popover'));
     frame.setAttribute('data-fsw-frame', '');
-    frame.style.setProperty('--fsw-z', counterZoom(frame));
+    frameLock = new StyleLock(frame);
+    frameLock.set({
+      ...LOCKED_BASE,
+      '--fsw-z': counterZoom(frame), zoom: counterZoom(frame),
+      left: '0px', top: '0px', right: '0px', bottom: '0px', width: '100%', height: '100%',
+      'box-sizing': 'border-box', transform: 'none', opacity: '1', 'pointer-events': 'auto'
+    });
     raiseTopLayer(frame);
     try { frame.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
     requestExpandSelf();   // propagate up to the top frame
@@ -1670,8 +1777,7 @@
     if (prev == null) frame.removeAttribute('popover');
     else frame.setAttribute('popover', prev);
     frame.removeAttribute('data-fsw-frame');
-    frame.style.removeProperty('--fsw-z');
-    if (frame.getAttribute('style') === '') frame.removeAttribute('style');
+    if (frameLock) { frameLock.release(); frameLock = null; }
     collapseSelf();
   }
 
