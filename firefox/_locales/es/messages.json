@@ -260,5 +260,26 @@
   },
   "act_openTab": {
     "message": "Abrir original en pestaña nueva"
+  },
+  "mute": {
+    "message": "Silenciar"
+  },
+  "unmute": {
+    "message": "Activar sonido"
+  },
+  "muted": {
+    "message": "Silenciado"
+  },
+  "volume": {
+    "message": "Volumen"
+  },
+  "act_mute": {
+    "message": "Silenciar / activar sonido (vídeo)"
+  },
+  "act_volumeUp": {
+    "message": "Subir volumen (vídeo)"
+  },
+  "act_volumeDown": {
+    "message": "Bajar volumen (vídeo)"
   }
 }

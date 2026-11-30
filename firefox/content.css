@@ -5,6 +5,8 @@
  * the Popover API. Geometry comes from custom properties set by content.js, so
  * players that rewrite the element's inline width/height cannot override it.
  * The attribute selector is doubled to raise specificity over site rules.
+ * --fsw-z cancels CSS `zoom` set on ancestors (it still applies in the top
+ * layer and would shrink or enlarge the element).
  */
 video[data-fsw-video][data-fsw-video] {
   position: fixed !important;
@@ -23,6 +25,7 @@ video[data-fsw-video][data-fsw-video] {
   box-sizing: content-box !important;
   transform-origin: 0 0 !important;
   transform: var(--fsw-t, none) !important;
+  zoom: var(--fsw-z, 1) !important;
   translate: none !important;
   rotate: none !important;
   scale: none !important;
@@ -66,6 +69,7 @@ frame[data-fsw-frame][data-fsw-frame] {
   border-radius: 0 !important;
   box-sizing: border-box !important;
   transform: none !important;
+  zoom: var(--fsw-z, 1) !important;
   translate: none !important;
   rotate: none !important;
   scale: none !important;

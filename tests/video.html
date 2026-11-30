@@ -63,6 +63,18 @@ window.onload = async () => {
   log('Shift+Left: t='+v.currentTime.toFixed(2)+' stillVideo='+!sr.querySelector('.time').hidden);
   sr.querySelector('button.skip-fwd').click(); sr.querySelector('button.skip-fwd').click(); await wait(150);
   log('+10s (clamped to end): t='+v.currentTime.toFixed(2)+' dur='+v.duration.toFixed(2));
+  // volume
+  const vs=()=>`muted=${v.muted} vol=${v.volume.toFixed(2)} btn="${sr.querySelector('button.mute').title}" slider=${sr.querySelector('.vol').getAttribute('aria-valuenow')}`;
+  log('volume start: '+vs());
+  key('m'); await wait(50); log('M: '+vs());
+  window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',shiftKey:true})); await wait(50); log('Shift+Down: '+vs());
+  const vt=sr.querySelector('.vol-track').getBoundingClientRect(), vsl=sr.querySelector('.vol');
+  vsl.dispatchEvent(new PointerEvent('pointerdown',{pointerId:9,button:0,clientX:vt.left+vt.width*0.25,clientY:vt.top,bubbles:true}));
+  vsl.dispatchEvent(new PointerEvent('pointerup',{pointerId:9,button:0,clientX:vt.left+vt.width*0.25,clientY:vt.top,bubbles:true})); await wait(50);
+  log('click slider 25%: '+vs());
+  vsl.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true,cancelable:true})); await wait(50); log('wheel up: '+vs());
+  sr.querySelector('button.mute').click(); await wait(50); log('mute button: '+vs());
+  window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',shiftKey:true})); await wait(50); log('Shift+Up while muted: '+vs());
   // site rewrites style attribute
   v.setAttribute('style','width:10px;height:10px'); await wait(50);
   log('after site restyle: '+R(v));

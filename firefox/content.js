@@ -128,6 +128,9 @@
     open: ['M14 4h6v6', 'M20 4l-9 9', 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'],
     close: ['M6 6l12 12', 'M18 6L6 18'],
     play: ['M7 4.5v15l12-7.5z'],
+    volHigh: ['M4 9.5h3.5L12 5.5v13l-4.5-4H4z', 'M15.5 9a4 4 0 0 1 0 6', 'M18 6.5a7.5 7.5 0 0 1 0 11'],
+    volLow: ['M4 9.5h3.5L12 5.5v13l-4.5-4H4z', 'M15.5 9a4 4 0 0 1 0 6'],
+    volMute: ['M4 9.5h3.5L12 5.5v13l-4.5-4H4z', 'M16 9.5l5 5', 'M21 9.5l-5 5'],
     pause: ['M8 5v14', 'M16 5v14']
   };
 
@@ -211,6 +214,21 @@
   function composedContains(a, b) {
     for (let n = b; n; n = composedParent(n)) if (n === a) return true;
     return false;
+  }
+
+  /* CSS zoom on an ancestor still applies to an element in the top layer.
+   * Value of `zoom` that gives `el` the same effective zoom as <html> (where
+   * the viewer's own elements live). */
+  function effectiveZoom(el) {
+    if (!el) return 1;
+    if (typeof el.currentCSSZoom === 'number') return el.currentCSSZoom || 1;
+    let z = 1;
+    for (let a = el; a; a = composedParent(a)) z *= parseFloat(getComputedStyle(a).zoom) || 1;
+    return z;
+  }
+  function counterZoom(el) {
+    const z = effectiveZoom(document.documentElement) / effectiveZoom(composedParent(el));
+    return Number.isFinite(z) && z > 0 ? String(Math.round(z * 1e4) / 1e4) : '1';
   }
 
   /** elementsFromPoint that also looks inside shadow roots (topmost first). */
@@ -406,6 +424,18 @@
     .thumb{position:absolute;top:50%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:#fff;
       box-shadow:0 1px 4px rgba(0,0,0,.5);transform:scale(0);transition:transform .1s ease;pointer-events:none}
     .timeline:hover .thumb,.timeline.scrubbing .thumb,.timeline:focus-visible .thumb{transform:scale(1)}
+    .vol{position:relative;width:78px;height:34px;margin:0 6px 0 2px;display:inline-flex;align-items:center;cursor:pointer;
+      touch-action:none;outline:none}
+    .vol:focus-visible{outline:2px solid #7aa7ff;outline-offset:1px;border-radius:4px}
+    .vol-track{position:relative;flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.22)}
+    .vol-fill{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;background:#eee;pointer-events:none}
+    .vol-thumb{position:absolute;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:#fff;
+      box-shadow:0 1px 3px rgba(0,0,0,.5);pointer-events:none}
+    .vol-tip{position:absolute;bottom:38px;left:50%;transform:translateX(-50%);padding:4px 7px;border-radius:6px;
+      background:rgba(0,0,0,.88);font:600 12px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;
+      pointer-events:none;opacity:0;transition:opacity .1s ease}
+    .vol:hover .vol-tip,.vol.dragging .vol-tip,.vol.flash .vol-tip{opacity:1}
+    @media (max-width:820px){.dims{display:none}}
     .tip{position:absolute;bottom:26px;left:0;transform:translateX(-50%);padding:4px 7px;border-radius:6px;
       background:rgba(0,0,0,.88);font:600 12px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;
       pointer-events:none;opacity:0;transition:opacity .1s ease}
@@ -434,6 +464,7 @@
       box-sizing: content-box !important;
       transform-origin: 0 0 !important;
       transform: var(--fsw-t, none) !important;
+      zoom: var(--fsw-z, 1) !important;
       translate: none !important;
       rotate: none !important;
       scale: none !important;
@@ -462,6 +493,7 @@
 
   let viewer = null;
 
+  const VOLUME_STEP = 0.05;         // volume keys / wheel
   const LIVE_MIN_WINDOW = 30;       // s: shorter rewind windows are not worth a timeline
   const LIVE_SEEK_TIMEOUT = 5000;   // ms: a live seek that has not completed by then failed
   const NO_SEEK = new WeakSet();    // videos whose live seeks failed (only applies while live)
@@ -527,7 +559,15 @@
       this.btnFwd = btn(skipIcon(1, skipSecs()), '', () => this.skip(skipSecs()), 'skip-fwd');
       this.timeLabel = h('span', { class: 'label time' });
       this.sepVideo = h('span', { class: 'sep' });
-      this.videoEls = [this.btnBack, this.btnPlay, this.btnFwd, this.timeLabel, this.sepVideo];
+      // Audio
+      this.btnMute = btn(icon(ICONS.volHigh), '', () => this.toggleMute(), 'mute');
+      this.volFill = h('div', { class: 'vol-fill' });
+      this.volThumb = h('div', { class: 'vol-thumb' });
+      this.volTrack = h('div', { class: 'vol-track' }, [this.volFill, this.volThumb]);
+      this.volTip = h('div', { class: 'vol-tip' });
+      this.volSlider = h('div', { class: 'vol', role: 'slider', tabindex: '0', 'aria-label': t('volume'),
+        'aria-valuemin': '0', 'aria-valuemax': '100' }, [this.volTrack, this.volTip]);
+      this.videoEls = [this.btnBack, this.btnPlay, this.btnFwd, this.timeLabel, this.btnMute, this.volSlider, this.sepVideo];
 
       // Timeline (click or drag to seek)
       this.buffered = h('div', { class: 'buffered' });
@@ -585,6 +625,7 @@
       set(this.btnBack, withHint(t('skipBack', [secs]), 'skipBack'));
       set(this.btnFwd, withHint(t('skipFwd', [secs]), 'skipFwd'));
       this.updatePlay();
+      this.updateVolume();
     }
 
     /* ---------- events ---------- */
@@ -606,6 +647,7 @@
       this.timeline.addEventListener('mouseenter', () => { this.overBar = true; this.wake(); });
       this.timeline.addEventListener('mouseleave', () => { this.overBar = false; this.wake(); });
       this.bindTimeline();
+      this.bindVolume();
 
       this.stage.addEventListener('wheel', (e) => {
         e.preventDefault();
@@ -680,6 +722,9 @@
         // On images the skip keys move through the gallery instead.
         case 'skipBack': if (v) this.skip(-skipSecs()); else this.step(-1); break;
         case 'skipFwd': if (v) this.skip(skipSecs()); else this.step(1); break;
+        case 'mute': if (v) this.toggleMute(); else return false; break;
+        case 'volumeUp': if (v) this.changeVolume(VOLUME_STEP); else return false; break;
+        case 'volumeDown': if (v) this.changeVolume(-VOLUME_STEP); else return false; break;
         case 'prev': this.step(-1); break;
         case 'next': this.step(1); break;
         case 'first': this.go(0); break;
@@ -701,7 +746,7 @@
       this.root.classList.remove('idle');
       clearTimeout(this.idleTimer);
       this.idleTimer = setTimeout(() => {
-        if (!this.overBar && !this.drag && !this.scrub) this.root.classList.add('idle');
+        if (!this.overBar && !this.drag && !this.scrub && this.volDrag == null) this.root.classList.add('idle');
       }, 2500);
     }
 
@@ -817,6 +862,7 @@
         ['loadedmetadata', onSize], ['resize', onSize],
         ['play', onPlayState], ['pause', onPlayState], ['playing', onPlayState], ['ended', onPlayState],
         ['timeupdate', onTime], ['durationchange', onTime], ['seeked', onTime], ['progress', onTime],
+        ['volumechange', () => this.updateVolume()],
         ['error', onError]
       ];
       for (const [type, fn] of this.videoListeners) v.addEventListener(type, fn);
@@ -835,6 +881,7 @@
       }, 700);
       this.updatePlay();
       this.updateTime();
+      this.updateVolume();
     }
 
     // A paused video moved into the top layer may keep showing an empty frame
@@ -854,6 +901,7 @@
       v.style.setProperty('--fsw-w', `${w}px`);
       v.style.setProperty('--fsw-h', `${hh}px`);
       v.style.setProperty('--fsw-t', this.nw ? `translate(${this.x}px, ${this.y}px) scale(${this.s})` : 'none');
+      v.style.setProperty('--fsw-z', counterZoom(v));
     }
 
     releaseVideo() {
@@ -872,7 +920,7 @@
       else v.setAttribute('popover', this.videoPrevPopover);
       v.removeAttribute('data-fsw-video');
       if (this.shadowStyle) { this.shadowStyle.remove(); this.shadowStyle = null; }
-      for (const p of ['--fsw-w', '--fsw-h', '--fsw-t', '--fsw-o']) v.style.removeProperty(p);
+      for (const p of ['--fsw-w', '--fsw-h', '--fsw-t', '--fsw-o', '--fsw-z']) v.style.removeProperty(p);
       if (v.getAttribute('style') === '') v.removeAttribute('style');
     }
 
@@ -907,6 +955,105 @@
         ? `${fmtTime(cur)} · ${t('live')}`
         : `${fmtTime(cur)} / ${fmtTime(d)}`;
       this.updateTimeline(cur);
+    }
+
+    /* ---------- audio ---------- */
+    // The page's own <video> is used, so volume and mute changes are the
+    // player's and stay after closing the viewer.
+    setVolume(vol) {
+      const v = this.video;
+      if (!v) return;
+      vol = clamp(Math.round(vol * 100) / 100, 0, 1);
+      try {
+        v.volume = vol;
+        if (vol > 0 && v.muted) v.muted = false;
+      } catch (_) { /* ignore */ }
+      this.updateVolume();
+    }
+
+    changeVolume(delta) {
+      const v = this.video;
+      if (!v) return;
+      // While muted: raising unmutes from the previous level; lowering keeps it muted.
+      if (!v.muted) this.setVolume(v.volume + delta);
+      else if (delta > 0) this.setVolume(v.volume + delta);   // setVolume unmutes
+      this.flashVolume();
+      this.wake();
+    }
+
+    toggleMute() {
+      const v = this.video;
+      if (!v) return;
+      if (v.muted || v.volume === 0) {
+        v.muted = false;
+        if (v.volume === 0) v.volume = 0.5;
+      } else {
+        v.muted = true;
+      }
+      this.updateVolume();
+      this.flashVolume();
+    }
+
+    // Show the volume percentage briefly (changes made with the keyboard).
+    flashVolume() {
+      this.volSlider.classList.add('flash');
+      clearTimeout(this.volFlashTimer);
+      this.volFlashTimer = setTimeout(() => this.volSlider.classList.remove('flash'), 900);
+    }
+
+    updateVolume() {
+      const v = this.video;
+      if (!v || !this.btnMute) return;
+      const silent = v.muted || v.volume === 0;
+      const level = silent ? 0 : v.volume;
+      this.btnMute.replaceChildren(icon(silent ? ICONS.volMute : level < 0.5 ? ICONS.volLow : ICONS.volHigh));
+      const label = withHint(silent ? t('unmute') : t('mute'), 'mute');
+      this.btnMute.title = label;
+      this.btnMute.setAttribute('aria-label', label);
+      const pct = `${Math.round(level * 100)}%`;
+      this.volFill.style.width = pct;
+      this.volThumb.style.left = pct;
+      this.volTip.textContent = pct;
+      this.volSlider.setAttribute('aria-valuenow', String(Math.round(level * 100)));
+      this.volSlider.setAttribute('aria-valuetext', silent ? t('muted') : pct);
+      this.volSlider.title = withHint(t('volume'), 'volumeUp');
+    }
+
+    bindVolume() {
+      const sl = this.volSlider;
+      const volAt = (x) => {
+        const r = this.volTrack.getBoundingClientRect();
+        return r.width ? clamp((x - r.left) / r.width, 0, 1) : null;
+      };
+      sl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || !this.video) return;
+        e.preventDefault();
+        this.volDrag = e.pointerId;
+        try { sl.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+        sl.classList.add('dragging');
+        const vol = volAt(e.clientX);
+        if (vol !== null) this.setVolume(vol);
+      });
+      sl.addEventListener('pointermove', (e) => {
+        if (this.volDrag !== e.pointerId) return;
+        const vol = volAt(e.clientX);
+        if (vol !== null) this.setVolume(vol);
+      });
+      const end = (e) => {
+        if (this.volDrag !== e.pointerId) return;
+        this.volDrag = null;
+        sl.classList.remove('dragging');
+      };
+      sl.addEventListener('pointerup', end);
+      sl.addEventListener('pointercancel', end);
+      sl.addEventListener('lostpointercapture', end);
+      // Mouse wheel over the slider or the speaker button changes the volume.
+      for (const el of [sl, this.btnMute]) {
+        el.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          if (e.deltaY) this.changeVolume(e.deltaY < 0 ? VOLUME_STEP : -VOLUME_STEP);
+        }, { passive: false });
+      }
     }
 
     /* ---------- seeking ---------- */
@@ -1182,6 +1329,7 @@
       clearTimeout(this.idleTimer);
       clearTimeout(this.spinTimer);
       clearTimeout(this.liveSeekTimer);
+      clearTimeout(this.volFlashTimer);
       this.releaseVideo();
       window.removeEventListener('keydown', this.onKey, true);
       window.removeEventListener('resize', this.onResize);
@@ -1507,6 +1655,7 @@
     expandedFrame = frame;
     framePrevPopover.set(frame, frame.getAttribute('popover'));
     frame.setAttribute('data-fsw-frame', '');
+    frame.style.setProperty('--fsw-z', counterZoom(frame));
     raiseTopLayer(frame);
     try { frame.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
     requestExpandSelf();   // propagate up to the top frame
@@ -1521,6 +1670,8 @@
     if (prev == null) frame.removeAttribute('popover');
     else frame.setAttribute('popover', prev);
     frame.removeAttribute('data-fsw-frame');
+    frame.style.removeProperty('--fsw-z');
+    if (frame.getAttribute('style') === '') frame.removeAttribute('style');
     collapseSelf();
   }
 

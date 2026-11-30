@@ -260,5 +260,26 @@
   },
   "act_openTab": {
     "message": "Open original in new tab"
+  },
+  "mute": {
+    "message": "Mute"
+  },
+  "unmute": {
+    "message": "Unmute"
+  },
+  "muted": {
+    "message": "Muted"
+  },
+  "volume": {
+    "message": "Volume"
+  },
+  "act_mute": {
+    "message": "Mute / unmute (video)"
+  },
+  "act_volumeUp": {
+    "message": "Volume up (video)"
+  },
+  "act_volumeDown": {
+    "message": "Volume down (video)"
   }
 }
