@@ -1,0 +1,94 @@
+/* Fullscreen Windowed — styles for a page <video> while it is shown in the viewer.
+ *
+ * The original <video> element is kept (so players using MediaSource/blob URLs,
+ * like YouTube or Instagram, keep working) and promoted to the top layer with
+ * the Popover API. Geometry comes from custom properties set by content.js, so
+ * players that rewrite the element's inline width/height cannot override it.
+ * The attribute selector is doubled to raise specificity over site rules.
+ * --fsw-z cancels CSS `zoom` set on ancestors (it still applies in the top
+ * layer and would shrink or enlarge the element).
+ */
+video[data-fsw-video][data-fsw-video] {
+  position: fixed !important;
+  inset: auto !important;
+  left: 0 !important;
+  top: 0 !important;
+  width: var(--fsw-w, 100vw) !important;
+  height: var(--fsw-h, 100vh) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  box-sizing: content-box !important;
+  transform-origin: 0 0 !important;
+  transform: var(--fsw-t, none) !important;
+  zoom: var(--fsw-z, 1) !important;
+  translate: none !important;
+  rotate: none !important;
+  scale: none !important;
+  object-fit: contain !important;
+  object-position: center !important;
+  z-index: 2147483647 !important;
+  display: block !important;
+  visibility: visible !important;
+  opacity: var(--fsw-o, 1) !important;
+  filter: none !important;
+  clip-path: none !important;
+  mask: none !important;
+  overflow: visible !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  pointer-events: none !important;
+  transition: none !important;
+  animation: none !important;
+}
+
+video[data-fsw-video][data-fsw-video]::backdrop {
+  background: transparent !important;
+}
+
+/* An <iframe> whose document is showing the viewer: it fills the window.
+ * Promoted to the top layer by content.js in the parent frame. */
+iframe[data-fsw-frame][data-fsw-frame],
+frame[data-fsw-frame][data-fsw-frame] {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-sizing: border-box !important;
+  transform: none !important;
+  zoom: var(--fsw-z, 1) !important;
+  translate: none !important;
+  rotate: none !important;
+  scale: none !important;
+  z-index: 2147483647 !important;
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  filter: none !important;
+  clip-path: none !important;
+  mask: none !important;
+  background: #000 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  pointer-events: auto !important;
+  transition: none !important;
+  animation: none !important;
+}
+
+iframe[data-fsw-frame][data-fsw-frame]::backdrop,
+frame[data-fsw-frame][data-fsw-frame]::backdrop {
+  background: transparent !important;
+}

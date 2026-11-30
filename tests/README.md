@@ -49,3 +49,14 @@ node tests/run-hover.cjs  # top2.html + preview.html
 | `run-hover.cjs` | Floating button inside a nested iframe (real mouse); YouTube-like hover preview ignored in favour of the thumbnail; viewer closes with a message when the site hides the video |
 
 Headless Chrome with `--virtual-time-budget` stalls `postMessage` between out-of-process iframes, so the multi-origin tests use Puppeteer in real time.
+
+## Chrome extension (end to end)
+
+`run-chrome-ext.cjs` loads `chrome/` as an unpacked extension in Chromium with Playwright (extensions need a headed browser, hence `xvfb-run` on a server). From the repository root:
+
+```sh
+python3 -m http.server 8001 --bind 127.0.0.1 &
+xvfb-run -a node tests/run-chrome-ext.cjs   # page: tests/chrome-ext.html
+```
+
+It checks: service worker starts; floating button; viewer opened through the background (`send` → content script, the path of the shortcut, popup and context menu) and closed with Esc; a video inside a **closed** shadow root promoted and restored (`chrome.dom.openOrClosedShadowRoot`); ignore list (button hidden, `fsw-status` answered after reload); options page (shortcut shown, Chrome shortcuts button); no errors in the page or the service worker.
