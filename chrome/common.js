@@ -163,6 +163,30 @@
     return `${u.host}${u.pathname}${u.search}`.replace(/\*/g, '%2A');
   }
 
+  // Second-level labels under a two-letter country code that work as public
+  // suffixes (example.co.uk, example.com.au, example.gob.es...). Not the full
+  // Public Suffix List, but enough to suggest the right site on most pages.
+  const SECOND_LEVEL = new Set(['co', 'com', 'net', 'org', 'gov', 'gob', 'edu', 'ac', 'ne', 'or', 'go', 'mil', 'nom']);
+
+  /**
+   * Domain rule that ignores the whole site of the URL: its registrable
+   * domain and every subdomain (https://www.instagram.com/reels/ →
+   * instagram.com). Empty for URLs without a host (file:).
+   */
+  function siteRule(url) {
+    const u = parseUrl(url);
+    if (!u || !u.hostname) return '';
+    // A rule with a port only matches that exact host:port.
+    if (u.port) return u.host.toLowerCase();
+    const host = u.hostname.toLowerCase().replace(/\.$/, '');
+    // IP addresses and single-label hosts (localhost) stay as they are.
+    if (/^[\d.]+$/.test(host) || host.startsWith('[') || !host.includes('.')) return host;
+    const labels = host.split('.');
+    const n = labels.length > 2 && labels[labels.length - 1].length === 2
+      && SECOND_LEVEL.has(labels[labels.length - 2]) ? 3 : 2;
+    return labels.slice(-n).join('.');
+  }
+
   /** Whether the add-on can run on this URL at all. */
   function isSupportedUrl(url) {
     const u = parseUrl(url);
@@ -172,6 +196,6 @@
   globalThis.fswShared = Object.freeze({
     DEFAULTS, DEFAULT_KEYMAP,
     comboFromEvent, comboLabel, splitCombo, normalizeKeymap, reverseKeymap,
-    cleanRule, ruleMatches, matchingRules, isIgnored, pageRule, isSupportedUrl
+    cleanRule, ruleMatches, matchingRules, isIgnored, pageRule, siteRule, isSupportedUrl
   });
 })();

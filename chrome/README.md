@@ -26,4 +26,5 @@ The rest of the code (`common.js`, `content.js`, `content.css`, `popup.*`, `opti
 `tests/run-chrome-ext.cjs` loads this folder as an unpacked extension in Chromium (Playwright) and checks the floating button, the viewer opened from the background (shortcut / popup / context-menu paths), a video in a closed shadow root, the ignore list and the options page. See [`../tests/README.md`](../tests/README.md).
 
 ## Changelog
+- **1.1.0** — "Ignore this whole site" button in the toolbar popup: ignores the page's whole domain and all its subdomains (e.g. `instagram.com` from `www.instagram.com/reels/…`); if the page was ignored by its exact-page rule, that rule is replaced by the site rule.
 - **1.0.0** — First Chrome version, with the features of Firefox 1.0.0: images, GIFs and videos (including embedded/iframe players), video timeline, skip and volume, custom viewer keys, ignored pages.
