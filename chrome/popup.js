@@ -40,6 +40,11 @@ async function init() {
     $('ignoreSub').textContent = !supported ? t('popUnsupported')
       : ignored ? t('popIgnoredBy', [rules.join(', ')]) : shared.pageRule(url);
     $('ignoreSub').title = $('ignoreSub').textContent;
+    // Ignore the whole site (domain and subdomains), unless that rule is already there.
+    const site = supported ? shared.siteRule(url) : '';
+    $('ignoreSite').hidden = !site || rules.includes(site);
+    $('ignoreSiteSub').textContent = site;
+    $('ignoreSiteSub').title = site;
   };
   btn.disabled = !supported;
   render(await getList());
@@ -49,6 +54,15 @@ async function init() {
     const next = rules.length
       ? list.filter((r) => !rules.includes(r))       // remove every rule that matches this page
       : [...list, shared.pageRule(url)];
+    await api.storage.local.set({ ignoreList: next });
+    render(next);
+  });
+  $('ignoreSite').addEventListener('click', async () => {
+    const site = shared.siteRule(url);
+    const list = await getList();
+    if (!site || list.includes(site)) return;
+    // The site rule covers this page, so drop the exact-page rule the popup may have added.
+    const next = [...list.filter((r) => r !== shared.pageRule(url)), site];
     await api.storage.local.set({ ignoreList: next });
     render(next);
   });

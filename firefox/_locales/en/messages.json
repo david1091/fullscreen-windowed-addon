@@ -114,6 +114,9 @@
   "popIgnore": {
     "message": "Ignore this page"
   },
+  "popIgnoreSite": {
+    "message": "Ignore this whole site"
+  },
   "popUnignore": {
     "message": "Stop ignoring this page"
   },
