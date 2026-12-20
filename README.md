@@ -45,10 +45,3 @@ git tag v1.0.0 && git push origin v1.0.0
 ```
 
 [`.github/workflows/release-chrome.yml`](.github/workflows/release-chrome.yml) does the same for `chrome/manifest.json`, with tags `chrome-vX.Y.Z`, the zip from `scripts/package-chrome.sh`, notes from [`.github/release-notes-template-chrome.md`](.github/release-notes-template-chrome.md) and the changelog in `chrome/README.md`. Merging a version bump of both manifests to `main` publishes both releases (`vX.Y.Z` and `chrome-vX.Y.Z`).
-
-## Publishing on addons.mozilla.org
-
-1. Commit, then run `scripts/package-firefox.sh` to build the zip from the committed `firefox/` folder.
-2. Upload it at https://addons.mozilla.org/developers/ ("Submit a New Add-on" → "On this site").
-3. Fill in the listing from [`store/amo/listing.md`](store/amo/listing.md), add the screenshots and paste [`store/amo/reviewer-notes.md`](store/amo/reviewer-notes.md) into "Notes to Reviewer".
-4. Every new upload needs a higher `version` in `firefox/manifest.json`.
